@@ -1,0 +1,7 @@
+# Optional image-translation extras.  The OCR models are downloaded separately
+# by `uetl/ocr_models.py`; these packages are the runtime.
+rapidocr>=3.10
+onnxruntime>=1.17
+opencv-python-headless>=4.8
+pillow>=10.0
+numpy>=1.24

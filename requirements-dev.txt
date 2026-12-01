@@ -1,0 +1,6 @@
+# Tests and build (Python 3.9+ 64-bit). build-exe.bat uses the exact versions in requirements-lock.txt.
+#
+# The Lua mod tests run images.lua/main.lua in a real Lua (lupa).
+lupa>=2.0
+# Package UETranslator.exe (build-exe.bat).
+pyinstaller>=6.0

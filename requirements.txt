@@ -1,0 +1,6 @@
+# uetl dependencies (Python 3.9+ 64-bit)
+#
+# The GUI (uetl-ui.py / UETranslator.exe) uses pywebview.
+pywebview>=5.0
+
+# Tests and build: requirements-dev.txt (lupa, pyinstaller); exact versions in requirements-lock.txt.

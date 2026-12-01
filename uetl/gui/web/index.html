@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title data-i18n="UETranslator — Unreal Game Translator">UETranslator — Unreal Game Translator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-mode="simple">
+  <!-- Easy mode 7: data-mode is "simple" or "advanced" (js/shell/mode.js). Simple hides every .adv;
+       .simple-only shows only in Simple. Everyone starts in Simple. -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo" data-i18n="UETranslator">UETranslator</div>
+      <div class="brand-sub" data-i18n="Unreal Translator">Unreal Translator</div>
+    </div>
+    <!-- Everything under "This game" acts on the game chosen here. -->
+    <div class="menu-wrap game-switch-wrap">
+      <button class="game-switch" onclick="toggleMenu('game-menu', this)"
+              aria-haspopup="menu" aria-expanded="false"
+              title="Switch game or add a new one" data-i18n-title="Switch game or add a new one">
+        <span class="game-switch-text">
+          <span class="game-switch-label" data-i18n="GAME">GAME</span>
+          <strong id="current-game-name" data-i18n="No game yet">No game yet</strong>
+          <span class="game-switch-meta">
+            <span id="current-game-pair" class="game-switch-pair"></span>
+            <span id="current-game-bridge" class="game-bridge off">
+              <span class="status-dot" id="current-game-dot"></span>
+              <span id="current-game-mode" data-i18n="stopped">stopped</span>
+            </span>
+          </span>
+        </span>
+        <svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      <div id="game-menu" class="menu hidden" role="menu"></div>
+    </div>
+
+    <nav aria-label="Sections" data-i18n-aria="Sections">
+      <button class="nav nav-add" data-tab="add">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        <span data-i18n="Add game">Add game</span>
+      </button>
+      <div class="nav-sec adv" data-i18n="THIS GAME">THIS GAME</div>
+      <button class="nav" data-tab="home" data-needs-game>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></svg>
+        <span data-i18n="Overview">Overview</span>
+      </button>
+      <!-- Simple only: the help by symptom (the Overview has the same button) -->
+      <button class="nav simple-only" id="nav-help" onclick="openHelp()" data-needs-game
+              title="Help for a problem in the game, by what you see" data-i18n-title="Help for a problem in the game, by what you see">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01" /></svg>
+        <span data-i18n="Something wrong?">Something wrong?</span>
+      </button>
+      <button class="nav adv" data-tab="entries" data-needs-game>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+        <span data-i18n="Texts">Texts</span>
+      </button>
+      <button class="nav adv" data-tab="images" data-needs-game>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></svg>
+        <span data-i18n="Images">Images</span>
+      </button>
+      <div class="nav-sec adv" data-i18n="ALL GAMES">ALL GAMES</div>
+      <button class="nav adv" data-tab="ai">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 7 8M11 5c0 3-3 7-7 8M13 21l4-9 4 9M14.5 18h5" /></svg>
+        <span data-i18n="Translator">Translator</span>
+      </button>
+      <button class="nav adv" data-tab="diag">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z" /></svg>
+        <span data-i18n="Tools">Tools</span>
+      </button>
+    </nav>
+    <!-- Easy mode 7.2: Simple / Advanced, saved at once (js/shell/mode.js) -->
+    <div class="side-mode">
+      <div id="mode-notice" class="mode-notice hidden" role="status">
+        <p data-i18n="UETranslator now opens in Simple mode. Every option is still there: switch to Advanced at the bottom of the sidebar.">UETranslator now opens in Simple mode. Every option is still there: switch to Advanced at the bottom of the sidebar.</p>
+        <button type="button" class="btn small" onclick="hideModeNotice()" data-i18n="Got it">Got it</button>
+      </div>
+      <div class="mode-switch" role="group" aria-label="Interface mode" data-i18n-aria="Interface mode"
+           title="Simple shows only what you need to play. Advanced shows every option." data-i18n-title="Simple shows only what you need to play. Advanced shows every option.">
+        <button type="button" id="mode-simple" class="mode-btn active" aria-pressed="true" onclick="setUiMode('simple')" data-i18n="Simple">Simple</button>
+        <button type="button" id="mode-advanced" class="mode-btn" aria-pressed="false" onclick="setUiMode('advanced')" data-i18n="Advanced">Advanced</button>
+      </div>
+    </div>
+    <div class="side-lang">
+      <button id="lang-btn" class="lang-btn" onclick="toggleLangMenu()" aria-haspopup="true" aria-expanded="false"
+              title="Change the language of this window. It does not affect the language of the translation."
+              data-i18n-title="Change the language of this window. It does not affect the language of the translation.">
+        <span class="lang-badge" aria-hidden="true">
+          <svg class="lang-icon" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3.6 9h16.8M3.6 15h16.8M12 3c2.8 2.6 4 5.8 4 9s-1.2 6.4-4 9c-2.8-2.6-4-5.8-4-9s1.2-6.4 4-9z" />
+          </svg>
+        </span>
+        <span class="lang-text">
+          <span class="lang-caption" data-i18n="App language">App language</span>
+          <span class="lang-current"><span id="lang-btn-flag"></span><span id="lang-btn-name">English</span></span>
+        </span>
+        <svg class="lang-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.5l5-5 5 5" /></svg>
+      </button>
+      <div id="lang-menu" class="lang-menu hidden"></div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ============================================================ HOME -->
+    <!-- The game's overview: what is missing, one main button, and a summary
+         of texts and images. Filled by renderHome() from home_state. -->
+    <section id="tab-home" class="tab active">
+      <header class="home-head">
+        <div class="home-title">
+          <h1 id="home-name">—</h1>
+          <button id="home-pair" class="pair-btn" onclick="openLangPicker(currentGame())"
+                  title="Choose what the game text is written in and what it becomes" data-i18n-title="Choose what the game text is written in and what it becomes"></button>
+        </div>
+        <div id="home-more-wrap" class="menu-wrap home-head-actions">
+          <!-- Easy mode 6: help by symptom (js/shell/help.js) -->
+          <button id="home-help" class="btn" onclick="openHelp()"
+                  title="Help for a problem in the game, by what you see" data-i18n-title="Help for a problem in the game, by what you see"
+                  data-i18n="Something wrong?">Something wrong?</button>
+          <button class="btn icon-btn" onclick="toggleMenu('home-more', this)" aria-haspopup="menu" aria-expanded="false"
+                  aria-label="More options for this game" data-i18n-aria="More options for this game"
+                  title="More options for this game" data-i18n-title="More options for this game">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></svg>
+          </button>
+          <div id="home-more" class="menu right hidden" role="menu">
+            <button class="menu-item" role="menuitem" onclick="doShortcut()" data-i18n="Create &quot;Play translated&quot; shortcut">Create &quot;Play translated&quot; shortcut</button>
+            <button class="menu-item" role="menuitem" onclick="installCurrent()" data-i18n="Reinstall in the game">Reinstall in the game</button>
+            <div class="menu-sep"></div>
+            <button class="menu-item danger" role="menuitem" onclick="removeGameMod(currentGame())" data-i18n="Remove the translation from the game…">Remove the translation from the game…</button>
+            <button class="menu-item danger" role="menuitem" onclick="deleteGameProfile(currentGame())" data-i18n="Delete this game from UETranslator…">Delete this game from UETranslator…</button>
+          </div>
+        </div>
+      </header>
+
+      <section class="card home-status" aria-live="polite">
+        <div class="home-status-head">
+          <span id="home-live-dot" class="status-dot big ok pulse hidden"></span>
+          <h2 id="home-status-title"></h2>
+        </div>
+        <p id="home-status-sub" class="hint"></p>
+        <ul id="home-checks" class="home-checks"></ul>
+        <div id="home-ai-offer" class="home-ai-offer"></div>
+        <div id="home-actions" class="home-actions"></div>
+        <details id="home-install-log" class="add-tech hidden">
+          <summary data-i18n="Installer output">Installer output</summary>
+          <pre id="home-install-log-text" class="log small"></pre>
+        </details>
+      </section>
+
+      <div id="home-cards" class="home-cards">
+        <section class="card home-card">
+          <div class="home-card-title">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+            <span data-i18n="Texts">Texts</span>
+          </div>
+          <div class="home-big"><span id="home-done">0</span> <span class="hint" data-i18n="translated">translated</span></div>
+          <div id="home-text-sub" class="home-card-sub"></div>
+          <div id="home-tx" class="hidden">
+            <div class="bar"><div id="tx-progress" class="bar-fill"></div></div>
+            <div id="tx-progress-label" class="hint"></div>
+          </div>
+          <div class="row wrap home-card-actions">
+            <button class="btn adv" onclick="showTab('entries')" data-i18n="Review texts">Review texts</button>
+            <button id="home-translate-pending" class="btn hidden" onclick="translatePending()"
+                    title="Translate every waiting text now with the current translator" data-i18n-title="Translate every waiting text now with the current translator"
+                    data-i18n="Translate the queue now">Translate the queue now</button>
+          </div>
+        </section>
+        <section class="card home-card adv">
+          <div class="home-card-title">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></svg>
+            <span data-i18n="Images">Images</span>
+            <span id="home-img-pill" class="pill off" data-i18n="off">off</span>
+          </div>
+          <div class="home-big"><span id="home-img-count">0</span> <span class="hint" data-i18n="images translated">images translated</span></div>
+          <div id="home-img-sub" class="home-card-sub"></div>
+          <div class="row wrap home-card-actions">
+            <button id="home-scan" class="btn" onclick="scanImages()"
+                    title="Ask the running game to dump the textures on screen, then OCR and translate them" data-i18n-title="Ask the running game to dump the textures on screen, then OCR and translate them"
+                    data-i18n="Scan the screen">Scan the screen</button>
+            <button class="btn ghost" onclick="showTab('images')" data-i18n="Open images">Open images</button>
+          </div>
+        </section>
+      </div>
+
+      <details class="card home-details adv" id="home-details" ontoggle="if (this.open) refreshStatus()">
+        <summary data-i18n="Details: log and video memory">Details: log and video memory</summary>
+        <div class="details-body">
+          <div id="vram-card">
+            <div class="card-title" data-i18n="VRAM">VRAM</div>
+            <div class="bar"><div id="vram-bar" class="bar-fill"></div></div>
+            <div id="vram-text" class="hint">—</div>
+            <div id="vram-models" class="hint"></div>
+            <div class="hint" data-i18n="Rule of thumb: Windows keeps ~1.5 GB of the card and a game needs ~3.5 GB more. A model fits while playing if ~5 GB are left after it; with ~3.5 GB left you can try it but it may be slow; with the game closed ~1.5 GB is enough.">Rule of thumb: Windows keeps ~1.5 GB of the card and a game needs ~3.5 GB more. A model fits while playing if ~5 GB are left after it; with ~3.5 GB left you can try it but it may be slow; with the game closed ~1.5 GB is enough.</div>
+          </div>
+          <div class="card-title" data-i18n="Log">Log</div>
+          <pre id="log" class="log" title="Live output of the bridge and of the AI calls" data-i18n-title="Live output of the bridge and of the AI calls"></pre>
+        </div>
+      </details>
+    </section>
+
+    <!-- ======================================================== ADD GAME -->
+    <section id="tab-add" class="tab">
+      <h1 data-i18n="Add game">Add game</h1>
+      <ol class="steps" aria-label="Steps" data-i18n-aria="Steps">
+        <li data-step="pick"><span class="step-num">1</span><span data-i18n="Choose the game">Choose the game</span></li>
+        <li data-step="review"><span class="step-num">2</span><span data-i18n="Check and pick languages">Check and pick languages</span></li>
+        <li data-step="install"><span class="step-num">3</span><span data-i18n="Install">Install</span></li>
+      </ol>
+
+      <!-- step 1: which game -->
+      <div id="add-pick" class="add-step">
+        <div id="drop" class="dropzone big" title="Drop an .exe or a folder to auto-detect the game" data-i18n-title="Drop an .exe or a folder to auto-detect the game">
+          <div class="drop-icon">⬇</div>
+          <div class="drop-title" data-i18n="Drag the executable or the game folder here">Drag the executable or the game folder here</div>
+          <div class="drop-sub" data-i18n="or">or</div>
+          <div class="row center">
+            <button class="btn" onclick="pickPath('folder')"
+                    title="Choose the game root folder and let UETranslator find the executable and engine version" data-i18n-title="Choose the game root folder and let UETranslator find the executable and engine version" data-i18n="Browse folder">Browse folder</button>
+            <button class="btn" onclick="pickPath('file')"
+                    title="Choose the game executable (usually something like Game-Win64-Shipping.exe)" data-i18n-title="Choose the game executable (usually something like Game-Win64-Shipping.exe)" data-i18n="Browse .exe">Browse .exe</button>
+          </div>
+        </div>
+        <p class="hint" data-i18n="Not sure where the game is? In Steam: right-click the game → Manage → Browse local files, then pick that folder.">Not sure where the game is? In Steam: right-click the game → Manage → Browse local files, then pick that folder.</p>
+        <div id="running-games" class="card hidden">
+          <div class="card-title" data-i18n="Open right now">Open right now</div>
+          <p class="hint" data-i18n="These Unreal games are running. Pick one instead of looking for its file.">These Unreal games are running. Pick one instead of looking for its file.</p>
+          <div id="running-games-list" class="running-list"></div>
+        </div>
+
+
+        <div id="my-games" class="card hidden">
+          <div class="card-title" data-i18n="Your games">Your games</div>
+          <p class="hint" data-i18n="Games already added to UETranslator. Play translated, or open its overview to change something.">Games already added to UETranslator. Play translated, or open its overview to change something.</p>
+          <div id="my-games-list" class="running-list"></div>
+        </div>
+      </div>
+
+      <!-- step 2: what uetl found + languages -->
+      <div id="add-review" class="add-step hidden">
+        <section class="card add-card">
+          <div class="add-game-head">
+            <div class="add-game-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="11" rx="4.5" /><path d="M7.5 10.5v4M5.5 12.5h4" /><circle cx="15.5" cy="11.5" r=".9" /><circle cx="17.5" cy="13.8" r=".9" /></svg>
+            </div>
+            <div class="add-game-text">
+              <h2 id="add-project">—</h2>
+              <div id="add-exe" class="hint"></div>
+            </div>
+            <button class="btn small" onclick="showAddStep('pick')" data-i18n="Choose another">Choose another</button>
+          </div>
+
+          <div id="add-alerts"></div>
+
+          <div class="add-field adv">
+            <label class="add-label" for="profile-name" data-i18n="Name in UETranslator">Name in UETranslator</label>
+            <input id="profile-name" class="input" autocomplete="off" spellcheck="false"
+                   title="Short name used to identify this game. Translations are stored per profile." data-i18n-title="Short name used to identify this game. Translations are stored per profile." />
+            <div class="hint" data-i18n="Only to tell your games apart in UETranslator.">Only to tell your games apart in UETranslator.</div>
+          </div>
+
+          <div class="add-field">
+            <div class="add-label" data-i18n="Languages">Languages</div>
+            <!-- the same picker as the overview's language pair -->
+            <button id="add-pair" type="button" class="pair-btn big" onclick="openAddLangPicker()"
+                    title="Choose what the game text is written in and what it becomes" data-i18n-title="Choose what the game text is written in and what it becomes"></button>
+            <div id="add-lang-note" class="hint"></div>
+          </div>
+
+          <div class="add-field">
+            <div class="add-label" data-i18n="Translator">Translator</div>
+            <!-- the same kind of button as the languages above: the whole line is the button -->
+            <button id="add-translator-btn" type="button" class="pair-btn big translator-btn" onclick="openTranslatorChoice()"
+                    title="Choose how the game text is translated" data-i18n-title="Choose how the game text is translated">
+              <span id="add-translator"></span>
+              <span class="pair-change" data-i18n="change">change</span>
+            </button>
+          </div>
+
+          <details class="add-tech adv">
+            <summary data-i18n="Technical details">Technical details</summary>
+            <dl class="kv">
+              <dt data-i18n="Executable">Executable</dt><dd id="d-exe">—</dd>
+              <dt data-i18n="Project">Project</dt><dd id="d-project">—</dd>
+              <dt data-i18n="Engine">Engine</dt><dd id="d-engine">—</dd>
+              <dt data-i18n="UE4SS">UE4SS</dt><dd id="d-ue4ss">—</dd>
+              <dt data-i18n="Mod">Mod</dt><dd id="d-mod">—</dd>
+            </dl>
+          </details>
+
+          <div class="add-actions">
+            <button id="btn-install" class="btn primary huge" onclick="doInstall()"
+                    title="Download UE4SS, install the translation mod inside the game and register the profile. Close the game first." data-i18n-title="Download UE4SS, install the translation mod inside the game and register the profile. Close the game first."><span class="adv" data-i18n="Install the translation">Install the translation</span><span class="simple-only" data-i18n="Install and play">Install and play</span></button>
+            <span id="add-install-why" class="hint"></span>
+          </div>
+        </section>
+      </div>
+
+      <!-- step 3: installing / done / failed -->
+      <div id="add-install" class="add-step hidden">
+        <section class="card add-card add-result" aria-live="polite">
+          <div id="add-result-icon" class="add-result-icon"></div>
+          <h2 id="add-result-title"></h2>
+          <p id="add-result-sub" class="hint"></p>
+          <div id="add-result-actions" class="add-actions"></div>
+          <details id="add-log-wrap" class="add-tech">
+            <summary data-i18n="Installer output">Installer output</summary>
+            <pre id="install-log" class="log small" title="Installer output" data-i18n-title="Installer output"></pre>
+          </details>
+        </section>
+      </div>
+    </section>
+
+    <!-- ============================================================== AI -->
+    <section id="tab-ai" class="tab">
+      <h1 data-i18n="Translator">Translator</h1>
+      <p class="hint" data-i18n="Applies to every game. Each game keeps its own languages in its Overview.">Applies to every game. Each game keeps its own languages in its Overview.</p>
+
+      <!-- The cards drive this select; the rest of the code reads its value. -->
+      <select id="api-backend" class="hidden" onchange="selectBackend()" aria-hidden="true" tabindex="-1">
+        <option value="ollama">ollama</option>
+        <option value="opus_mt">opus_mt</option>
+        <option value="google">google</option>
+      </select>
+
+      <div class="backend-cards" role="radiogroup" aria-label="How to translate" data-i18n-aria="How to translate" data-i18n-title="How to translate">
+        <label class="backend-card" data-backend="google">
+          <input type="radio" name="backend-card" value="google" onchange="pickBackend(this.value)" />
+          <span class="backend-card-head">
+            <span class="backend-card-name" data-i18n="Google Translate">Google Translate</span>
+            <span class="backend-card-tag" data-i18n="Easiest">Easiest</span>
+          </span>
+          <span class="backend-points">
+            <span class="pro" data-i18n="Nothing to install">Nothing to install</span>
+            <span class="pro" data-i18n="Every language">Every language</span>
+            <span class="con" data-i18n="Needs internet, and the text goes to Google">Needs internet, and the text goes to Google</span>
+            <span class="con" data-i18n="It can stop answering without warning">It can stop answering without warning</span>
+          </span>
+          <span class="backend-card-pair" id="bc-google"></span>
+        </label>
+        <label class="backend-card" data-backend="opus_mt">
+          <input type="radio" name="backend-card" value="opus_mt" onchange="pickBackend(this.value)" />
+          <span class="backend-card-head">
+            <span class="backend-card-name" data-i18n="Offline translator">Offline translator</span>
+            <span class="backend-card-tag" data-i18n="Private and light">Private and light</span>
+          </span>
+          <span class="backend-points">
+            <span class="pro" data-i18n="Works without internet">Works without internet</span>
+            <span class="pro" data-i18n="Runs on the processor; no graphics card needed">Runs on the processor; no graphics card needed</span>
+            <span class="con" data-i18n="Only a few language pairs">Only a few language pairs</span>
+            <span class="con" data-i18n="More literal translations">More literal translations</span>
+          </span>
+          <span class="backend-card-pair" id="bc-opus_mt"></span>
+        </label>
+        <label class="backend-card" data-backend="ollama">
+          <input type="radio" name="backend-card" value="ollama" onchange="pickBackend(this.value)" />
+          <span class="backend-card-head">
+            <span class="backend-card-name" data-i18n="AI on your PC">AI on your PC</span>
+            <span class="backend-card-tag" data-i18n="Best quality">Best quality</span>
+          </span>
+          <span class="backend-points">
+            <span class="pro" data-i18n="Natural translations that follow your style and glossary">Natural translations that follow your style and glossary</span>
+            <span class="pro" data-i18n="Private: nothing leaves your PC">Private: nothing leaves your PC</span>
+            <span class="con" data-i18n="Needs Ollama and a good graphics card">Needs Ollama and a good graphics card</span>
+            <span class="con" data-i18n="Shares video memory with the game">Shares video memory with the game</span>
+          </span>
+          <span class="backend-card-pair" id="bc-ollama"></span>
+        </label>
+      </div>
+
+      <!-- ===== AI on your PC (Ollama) -->
+      <div class="card ollama-bar" id="ollama-bar">
+        <span class="ollama-version" id="ollama-version" title="Version reported by the local AI server" data-i18n-title="Version reported by the local AI server" data-i18n="Ollama">Ollama</span>
+        <span class="ollama-status">
+          <span class="status-dot" id="ollama-dot" title="State of the local AI server" data-i18n-title="State of the local AI server"></span>
+          <span class="ollama-state" id="ollama-label"
+                title="Whether the Ollama server answers right now. It is checked every few seconds." data-i18n-title="Whether the Ollama server answers right now. It is checked every few seconds.">Ollama offline</span>
+        </span>
+        <span class="ollama-actions">
+          <button id="btn-ai-setup" class="btn small ghost" onclick="openAiSetup('ai')"
+                  title="Install Ollama, start it, pick a model and test it on this PC. Nothing changes until the last button." data-i18n-title="Install Ollama, start it, pick a model and test it on this PC. Nothing changes until the last button." data-i18n="Set up step by step">Set up step by step</button>
+          <button id="btn-ollama" class="btn small" onclick="startOllama()"
+                  title="Start Ollama in the background. It launches the Ollama app when it is installed (same settings and model folder as when you open it yourself), otherwise 'ollama serve'. As soon as the server answers the button turns into 'Shutdown Ollama', so a second instance is never started." data-i18n-title="Start Ollama in the background. It launches the Ollama app when it is installed (same settings and model folder as when you open it yourself), otherwise 'ollama serve'. As soon as the server answers the button turns into 'Shutdown Ollama', so a second instance is never started.">Start Ollama</button>
+          <button id="btn-ollama-stop" class="btn small danger hidden" onclick="stopOllama()"
+                  title="Unload every model from memory and close the Ollama server. Translations stop until you start it again. A dedicated game server or a remote address is left untouched." data-i18n-title="Unload every model from memory and close the Ollama server. Translations stop until you start it again. A dedicated game server or a remote address is left untouched." data-i18n="Shutdown Ollama">Shutdown Ollama</button>
+        </span>
+      </div>
+
+      <div id="online-settings">
+      <div class="card">
+        <div class="card-title" data-i18n="Model">Model</div>
+        <!-- Easy mode 5.1: the four tested sizes first, each with one button -->
+        <div class="row wrap" style="margin-bottom:4px">
+          <span class="lbl" style="min-width:auto" data-i18n="Recommended models">Recommended models</span>
+        </div>
+        <div id="suggested" class="suggest-list"></div>
+        <div id="model-pull" class="model-pull hidden" role="status">
+          <div class="bar"><div id="model-pull-bar" class="bar-fill warn"></div></div>
+          <div id="model-pull-msg" class="hint"></div>
+        </div>
+        <div id="model-fit" class="model-fit hidden" role="status"></div>
+
+        <details id="installed-wrap" class="add-tech installed-wrap hidden">
+          <summary><span id="installed-count"></span></summary>
+          <div class="row wrap" style="margin:6px 0 4px">
+            <button class="btn small" onclick="refreshModels()"
+                    title="Reload the list of models installed on this Ollama server (/api/tags)" data-i18n-title="Reload the list of models installed on this Ollama server (/api/tags)" data-i18n="Refresh">Refresh</button>
+          </div>
+          <div id="installed" class="chips" title="Click a model to use it. Green means selected; a blue dot means loaded in VRAM." data-i18n-title="Click a model to use it. Green means selected; a blue dot means loaded in VRAM."></div>
+        </details>
+
+        <details class="add-tech ai-advanced">
+          <summary data-i18n="Advanced: server and tuning">Advanced: server and tuning</summary>
+          <div class="row">
+            <label class="lbl" for="api-model" data-i18n="Model name">Model name</label>
+            <input id="api-model" class="input grow" list="model-list" placeholder="model name in ollama" data-i18n-ph="model name in ollama"
+                   data-i18n-title="Model name exactly as in 'ollama list'. Models already installed appear as suggestions. Picking or typing a different model saves the settings automatically."
+                   title="Model name exactly as in 'ollama list'. Models already installed appear as suggestions. Picking or typing a different model saves the settings automatically."
+                   oninput="updateInstalledModelSelection(); renderSuggestedModels()" onchange="saveSettings(true); refreshModelFit()" />
+            <datalist id="model-list"></datalist>
+          </div>
+          <div class="row">
+            <label class="lbl" for="api-url" title="Base URL of your Ollama (or any OpenAI-compatible) server" data-i18n-title="Base URL of your Ollama (or any OpenAI-compatible) server" data-i18n="Server">Server</label>
+            <input id="api-url" class="input grow" placeholder="http://127.0.0.1:11434/api/generate" data-i18n-ph="http://127.0.0.1:11434/api/generate"
+                   title="Local Ollama by default, with the /api/generate endpoint. You can also save just http://127.0.0.1:11434 and the endpoint is completed automatically. Remote addresses work too (http://192.168.0.10:11434/api/generate). For an OpenAI-compatible server use http://host:port/v1." data-i18n-title="Local Ollama by default, with the /api/generate endpoint. You can also save just http://127.0.0.1:11434 and the endpoint is completed automatically. Remote addresses work too (http://192.168.0.10:11434/api/generate). For an OpenAI-compatible server use http://host:port/v1."
+                   onchange="refreshModels(true)" />
+            <button class="btn" onclick="testConnection()"
+                    title="Check the server, list installed models and show which model is loaded in VRAM" data-i18n-title="Check the server, list installed models and show which model is loaded in VRAM" data-i18n="Test">Test</button>
+          </div>
+          <div id="conn-info" class="hint"></div>
+          <div class="grid2">
+            <label title="How many strings are sent per request. Lower = less VRAM per request and faster replies; higher = better context." data-i18n-title="How many strings are sent per request. Lower = less VRAM per request and faster replies; higher = better context."><span data-i18n="Batch per request">Batch per request</span>
+              <input id="api-batch" class="input" type="number" min="1" max="32" value="4" /></label>
+            <label title="Context window given to the model. Raise it only if you get a 'context length exceeded' error." data-i18n-title="Context window given to the model. Raise it only if you get a 'context length exceeded' error."><span data-i18n="Context (num_ctx)">Context (num_ctx)</span>
+              <input id="api-ctx" class="input" type="number" min="512" step="512" value="4096" /></label>
+            <label title="Maximum tokens the model may write per answer. 1024 is plenty for short game lines." data-i18n-title="Maximum tokens the model may write per answer. 1024 is plenty for short game lines."><span data-i18n="Max response tokens">Max response tokens</span>
+              <input id="api-predict" class="input" type="number" min="64" step="64" value="1024" /></label>
+            <label title="0 = literal and repeatable, higher = freer wording. 0.2 is a good default for UI text." data-i18n-title="0 = literal and repeatable, higher = freer wording. 0.2 is a good default for UI text."><span data-i18n="Temperature">Temperature</span>
+              <input id="api-temp" class="input" type="number" min="0" max="2" step="0.1" value="0.2" /></label>
+            <label title="How long the model stays loaded in VRAM after the last request. Shorter frees the GPU for the game." data-i18n-title="How long the model stays loaded in VRAM after the last request. Shorter frees the GPU for the game."><span data-i18n="keep_alive">keep_alive</span>
+              <input id="api-keep" class="input" placeholder="2m" data-i18n-ph="2m" value="2m" /></label>
+            <label title="Texts with more than one line: some translators join the lines into one (the offline translator and some small models). 'Split' sends each line apart and puts the line breaks back, with any translator. 'Automatic' splits for the offline translator and for models known to join lines (Extra light and Light); Google and a model of your own are left alone." data-i18n-title="Texts with more than one line: some translators join the lines into one (the offline translator and some small models). 'Split' sends each line apart and puts the line breaks back, with any translator. 'Automatic' splits for the offline translator and for models known to join lines (Extra light and Light); Google and a model of your own are left alone."><span data-i18n="Line breaks">Line breaks</span>
+              <select id="api-split" class="input" onchange="saveSettings(true)">
+                <option value="auto" data-i18n="Automatic (by model)">Automatic (by model)</option>
+                <option value="on" data-i18n="Split each line">Split each line</option>
+                <option value="off" data-i18n="Leave to the model">Leave to the model</option>
+              </select></label>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-title" data-i18n="Quality">Quality</div>
+        <p class="hint" data-i18n="Only the AI on your PC uses these. Tell it the tone of the game and how names must be written.">Only the AI on your PC uses these. Tell it the tone of the game and how names must be written.</p>
+        <div class="row">
+          <label class="lbl" for="api-style" title="Free text appended to the system prompt: tone, setting, character voice" data-i18n-title="Free text appended to the system prompt: tone, setting, character voice" data-i18n="Style (goes into the prompt)">Style (goes into the prompt)</label>
+          <button id="btn-style-auto" class="btn small" onclick="autofillStyle()"
+                  title="Reads a sample of the selected source language already collected and asks the AI to write a short style guide (setting, register, character voice) into this field. Needs the Translate tab to have collected some text." data-i18n-title="Reads a sample of the selected source language already collected and asks the AI to write a short style guide (setting, register, character voice) into this field. Needs the Translate tab to have collected some text." data-i18n="Autofill from collected text">Autofill from collected text</button>
+        </div>
+        <div id="style-game" class="hint" style="margin:0 0 4px"></div>
+        <textarea id="api-style" class="input" rows="3"
+                  title="Free text appended to the system prompt: tone, setting, character voice. Each game has its own style. Saved automatically when you leave the tab." data-i18n-title="Free text appended to the system prompt: tone, setting, character voice. Each game has its own style. Saved automatically when you leave the tab."
+                  placeholder="Video game. Keep each character&#39;s voice natural and consistent." data-i18n-ph="Video game. Keep each character&#39;s voice natural and consistent."></textarea>
+        <div class="row" style="margin-top:12px">
+          <label class="lbl" for="api-glossary" title="Fixed renderings for names and terms; one per line" data-i18n-title="Fixed renderings for names and terms; one per line" data-i18n="Glossary (one source term per line)">Glossary (one source term per line)</label>
+        </div>
+        <textarea id="api-glossary" class="input" rows="3"
+                  title="Fixed renderings for names and terms; one per line, format source term=translation" data-i18n-title="Fixed renderings for names and terms; one per line, format source term=translation"
+                  placeholder="桜=Blossom&#10;村長=Village chief" data-i18n-ph="桜=Blossom&#10;村長=Village chief"></textarea>
+        <div class="row" style="margin-top:12px">
+          <button class="btn primary" onclick="saveSettings()" title="Save server, model, tuning, style and glossary. They are also saved automatically when you pick a model or leave this tab." data-i18n-title="Save server, model, tuning, style and glossary. They are also saved automatically when you pick a model or leave this tab." data-i18n="Save">Save</button>
+          <span id="settings-msg" class="hint" style="margin:0"></span>
+          <span class="hint" style="margin:0;opacity:.75" data-i18n="saved automatically when you pick a model or leave this tab">saved automatically when you pick a model or leave this tab</span>
+        </div>
+      </div>
+      </div>
+
+      <!-- ===== Offline translator (Opus-MT) -->
+      <div id="opus-settings" class="card" style="display:none">
+        <div class="card-title" data-i18n="Offline model">Offline model</div>
+        <div class="row wrap">
+          <span class="lbl" style="min-width:auto" data-i18n="Model">Model</span>
+          <strong id="opus-model-name">Opus-MT</strong>
+          <span id="opus-model-status" class="badge" data-i18n="not installed">not installed</span>
+        </div>
+        <div class="hint">
+          <span data-i18n="Downloaded once per language pair, then it translates on this PC with the processor. No internet needed after that.">Downloaded once per language pair, then it translates on this PC with the processor. No internet needed after that.</span>
+          <span data-i18n="Model card and license:">Model card and license:</span>
+          <a id="opus-model-card-link" href="https://huggingface.co/gaudi/opus-mt-ja-en-ctranslate2" target="_blank" rel="noopener">Opus-MT (Apache-2.0)</a>
+        </div>
+        <div class="bar"><div id="opus-download-progress" class="bar-fill"></div></div>
+        <div id="opus-download-info" class="hint"></div>
+        <div class="row">
+          <button id="btn-opus-download" class="btn primary" onclick="downloadOpusModel()" data-i18n="Download model">Download model</button>
+          <button id="btn-opus-cancel" class="btn danger" onclick="cancelOpusDownload()" style="display:none" data-i18n="Cancel download">Cancel download</button>
+        </div>
+        <div id="opus-model-path" class="hint" style="margin-bottom:0"></div>
+      </div>
+
+      <!-- ===== Google Translate -->
+      <div id="google-settings" class="card" style="display:none">
+        <div class="card-title" data-i18n="Free web translation">Free web translation</div>
+        <p class="hint" data-i18n="Nothing to download and no account to create: the text goes to the same free endpoint the Google Translate page uses. That endpoint has no contract with anyone, so it can slow down or stop answering at any moment — if it does, switch to Opus-MT or Ollama.">Nothing to download and no account to create: the text goes to the same free endpoint the Google Translate page uses. That endpoint has no contract with anyone, so it can slow down or stop answering at any moment — if it does, switch to Opus-MT or Ollama.</p>
+        <p class="hint" data-i18n-html="Your game text is sent to Google and leaves this computer. Unlike Opus-MT and Ollama, this mode is not private."><strong>Your game text is sent to Google</strong> and leaves this computer. Unlike Opus-MT and Ollama, this mode is not private.</p>
+        <details class="add-tech">
+          <summary data-i18n="How UETranslator keeps the requests gentle">How UETranslator keeps the requests gentle</summary>
+          <ul class="hint" style="margin:0 0 0 18px;padding:0;line-height:1.7">
+            <li data-i18n="One request at a time, with a short pause between them.">One request at a time, with a short pause between them.</li>
+            <li data-i18n="Repeated lines are translated once and reused.">Repeated lines are translated once and reused.</li>
+            <li data-i18n="Lines with nothing to translate (numbers, HP, OK) are not sent.">Lines with nothing to translate (numbers, HP, OK) are not sent.</li>
+            <li data-i18n="The run stops after a few failures in a row instead of insisting.">The run stops after a few failures in a row instead of insisting.</li>
+          </ul>
+          <div id="google-model-path" class="hint" style="margin:12px 0 0"></div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-title" data-i18n="Test a phrase">Test a phrase</div>
+        <div class="row">
+          <input id="phrase-in" class="input grow" placeholder="おはようございます" data-i18n-ph="おはようございます"
+                 title="Translate a single line with the selected backend — nothing is written to the game" data-i18n-title="Translate a single line with the selected backend — nothing is written to the game"
+                 onkeydown="if (event.key === 'Enter') testPhrase()" />
+          <button class="btn" onclick="testPhrase()" title="Send this line to the model and show the result and elapsed time" data-i18n-title="Send this line to the model and show the result and elapsed time" data-i18n="Translate">Translate</button>
+        </div>
+        <div id="phrase-out" class="result"></div>
+      </div>
+    </section>
+
+    <!-- ========================================================= IMAGES -->
+    <section id="tab-images" class="tab">
+      <header class="home-head">
+        <div class="home-title">
+          <h1 data-i18n="Images">Images</h1>
+          <p class="hint" style="margin:0" data-i18n="Translates text drawn inside pictures: logos, menu labels and buttons.">Translates text drawn inside pictures: logos, menu labels and buttons.</p>
+        </div>
+        <span id="images-pill" class="pill off" data-i18n="off">off</span>
+      </header>
+
+      <ol class="img-steps">
+        <li class="card img-step" id="img-step-1">
+          <span class="img-step-num">1</span>
+          <div class="img-step-body">
+            <div class="img-step-title" data-i18n="Turn on image translation">Turn on image translation</div>
+            <div class="hint" id="img-step-1-sub" data-i18n="The translation mod must be installed in the game.">The translation mod must be installed in the game.</div>
+          </div>
+          <label class="switch" title="Enable image translation" data-i18n-title="Enable image translation">
+            <input type="checkbox" id="images-toggle" onchange="setImagesEnabled(this.checked)" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </li>
+        <li class="card img-step" id="img-step-2">
+          <span class="img-step-num">2</span>
+          <div class="img-step-body">
+            <div class="img-step-title" data-i18n="Download the text reader (OCR)">Download the text reader (OCR)</div>
+            <div class="hint" id="images-progress-label"></div>
+            <div class="bar" style="margin-top:6px"><div id="images-progress" class="bar-fill"></div></div>
+          </div>
+          <button id="images-download" class="btn" onclick="downloadImagesModels()"
+                  title="Download the image/OCR models into the local model cache. They are not bundled with UETranslator." data-i18n-title="Download the image/OCR models into the local model cache. They are not bundled with UETranslator." data-i18n="Download">Download</button>
+        </li>
+        <li class="card img-step" id="img-step-3">
+          <span class="img-step-num">3</span>
+          <div class="img-step-body">
+            <div class="img-step-title" data-i18n="Open the game on a screen with text in pictures and scan it">Open the game on a screen with text in pictures and scan it</div>
+            <div class="hint" data-i18n="After each batch the scan continues automatically until the current screen has no new textures.">After each batch the scan continues automatically until the current screen has no new textures.</div>
+            <div class="hint">
+              <span data-i18n="In-game hotkeys:">In-game hotkeys:</span>
+              <select id="images-scan-key" class="key-select" onchange="setImageKey(this.value)"
+                      aria-label="Key that scans the screen in the game" data-i18n-aria="Key that scans the screen in the game" data-i18n-title="Key that scans the screen in the game. Pick one the game does not use. It changes even with the game open."
+                      title="Key that scans the screen in the game. Pick one the game does not use. It changes even with the game open."></select>
+              <span data-i18n="scan textures">scan textures</span> ·
+              <b>F9</b> <span data-i18n="reapply translated images">reapply translated images</span>
+            </div>
+            <div id="images-scan-state" class="hint" style="margin-top:6px;font-weight:600" hidden></div>
+          </div>
+          <div class="img-step-actions">
+            <button id="images-scan" class="btn primary" onclick="scanImages()"
+                    title="Ask the running game to dump the textures on screen, then OCR and translate them" data-i18n-title="Ask the running game to dump the textures on screen, then OCR and translate them" data-i18n="Scan now">Scan now</button>
+            <button id="images-deep-scan" class="btn" onclick="deepScanImages()"
+                    title="Use when Scan now misses text: captures the current screen again at up to 4K and reads it in small pieces. Slower." data-i18n-title="Use when Scan now misses text: captures the current screen again at up to 4K and reads it in small pieces. Slower." data-i18n="Deep scan">Deep scan</button>
+          </div>
+        </li>
+      </ol>
+
+      <details class="card home-details">
+        <summary data-i18n="Advanced: image model, status and log">Advanced: image model, status and log</summary>
+        <div class="row wrap" style="margin-top:12px;align-items:center">
+          <select id="images-backend" class="input fit" onchange="setImagesBackend()"
+                  title="Translation model used for images" data-i18n-title="Translation model used for images">
+            <option value="text" data-i18n="Same as text translation">Same as text translation</option>
+            <option value="ollama">Ollama</option>
+            <option value="opus_mt">Opus-MT</option>
+            <option value="google">Google</option>
+          </select>
+          <input id="images-model" class="input grow" list="images-model-options"
+                 placeholder="Ollama model (optional)"
+                 title="Ollama model for image translation; leave empty to use the current text model"
+                 data-i18n-title="Ollama model for image translation; leave empty to use the current text model"
+                 data-i18n-ph="Ollama model (optional)"
+                 onfocus="if (document.getElementById('images-backend').value === 'ollama') refreshImageModels(true);"
+                 onchange="if (document.getElementById('images-backend').value === 'ollama') setImagesBackend();" />
+          <datalist id="images-model-options"></datalist>
+        </div>
+        <div class="row wrap">
+          <button id="images-retranslate" class="btn" onclick="retranslateImages()"
+                  title="Re-run OCR and translation for the images already translated, using the selected model"
+                  data-i18n-title="Re-run OCR and translation for the images already translated, using the selected model"
+                  data-i18n="Re-translate images">Re-translate images</button>
+          <button id="images-apply" class="btn" onclick="applyImages()"
+                  title="Ask the running mod to reapply the translated images now" data-i18n-title="Ask the running mod to reapply the translated images now" data-i18n="Apply images">Apply images</button>
+          <button id="images-clear" class="btn danger" onclick="clearImages()"
+                  title="Delete every translated picture of this game, for when one breaks a screen (the mouse stops working, for example). The game shows the original pictures after it restarts."
+                  data-i18n-title="Delete every translated picture of this game, for when one breaks a screen (the mouse stops working, for example). The game shows the original pictures after it restarts."
+                  data-i18n="Delete translated images">Delete translated images</button>
+        </div>
+        <div id="images-status" class="hint"></div>
+        <div id="images-models" class="hint"></div>
+        <pre id="images-log" class="log" title="Image scan, OCR, translation and cache output" data-i18n-title="Image scan, OCR, translation and cache output"></pre>
+      </details>
+    </section>
+
+    <!-- ======================================================= TRANSLATIONS -->
+    <section id="tab-entries" class="tab">
+      <header class="home-head">
+        <div class="home-title">
+          <h1 data-i18n="Texts">Texts</h1>
+          <p class="hint" style="margin:0" data-i18n="Every text the game showed and its translation. Fix what reads wrong; the change reaches the game right away.">Every text the game showed and its translation. Fix what reads wrong; the change reaches the game right away.</p>
+        </div>
+        <div class="menu-wrap">
+          <button class="btn icon-btn" onclick="toggleMenu('entries-more', this)" aria-haspopup="menu" aria-expanded="false"
+                  aria-label="More options for the texts" data-i18n-aria="More options for the texts"
+                  title="More options for the texts" data-i18n-title="More options for the texts">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></svg>
+          </button>
+          <div id="entries-more" class="menu right hidden" role="menu">
+            <button class="menu-item" role="menuitem" onclick="exportTranslations()" title="Download all entries for the current profile as a CSV file" data-i18n-title="Download all entries for the current profile as a CSV file">
+              <span data-i18n="Export to a spreadsheet (CSV)">Export to a spreadsheet (CSV)</span>
+            </button>
+            <button class="menu-item" role="menuitem" onclick="chooseTranslationImport()" title="Import translations from a CSV after confirming possible replacements" data-i18n-title="Import translations from a CSV after confirming possible replacements">
+              <span data-i18n="Import from a spreadsheet (CSV)">Import from a spreadsheet (CSV)</span>
+            </button>
+            <div class="menu-item-sub" data-i18n="Edit the Translation column. Empty cells do not erase saved translations.">Edit the Translation column. Empty cells do not erase saved translations.</div>
+            <div class="menu-sep"></div>
+            <button id="btn-restyle" class="menu-item danger" role="menuitem" onclick="retranslateAll()"
+                    title="Translates every text again with the selected translator, including the waiting and the failed ones. It overwrites the current translations, including edits made by hand." data-i18n-title="Translates every text again with the selected translator, including the waiting and the failed ones. It overwrites the current translations, including edits made by hand.">Retranslate everything</button>
+          </div>
+          <input id="translation-file" class="hidden" type="file" accept=".csv,text/csv" onchange="importTranslations(this)" />
+        </div>
+      </header>
+
+      <div id="restyle-bar" class="card restyle-bar hidden" aria-live="polite">
+        <span class="spinner small" aria-hidden="true"></span>
+        <span id="restyle-msg"></span>
+        <button id="btn-restyle-stop" class="btn small danger" onclick="stopTranslating()"
+                title="Stop after the batch being translated now. Everything already translated is kept."
+                data-i18n-title="Stop after the batch being translated now. Everything already translated is kept."
+                data-i18n="Stop">Stop</button>
+      </div>
+
+      <!-- The filters on the left; on the right, apart from them, the way into the retranslate wizard. -->
+      <div class="entries-bar">
+        <div class="seg" role="tablist" aria-label="Filter by translation status" data-i18n-aria="Filter by translation status" data-i18n-title="Filter by translation status">
+          <button class="seg-btn active" data-filter="all" role="tab" aria-selected="true" onclick="setEntriesFilter('all')"><span data-i18n="All">All</span> <span class="seg-count" id="fc-all"></span></button>
+          <button class="seg-btn" data-filter="pending" role="tab" aria-selected="false" onclick="setEntriesFilter('pending')"><span data-i18n="Waiting">Waiting</span> <span class="seg-count" id="fc-pending"></span></button>
+          <button class="seg-btn" data-filter="translated" role="tab" aria-selected="false" onclick="setEntriesFilter('translated')"><span data-i18n="Translated">Translated</span> <span class="seg-count" id="fc-translated"></span></button>
+          <button class="seg-btn" data-filter="failed" role="tab" aria-selected="false" onclick="setEntriesFilter('failed')"
+                  title="Texts the AI could not translate after several tries" data-i18n-title="Texts the AI could not translate after several tries"><span data-i18n="Failed">Failed</span> <span class="seg-count" id="fc-failed"></span></button>
+        </div>
+        <button id="btn-retranslate-ai" class="btn primary entries-ai" onclick="openRetranslateWizard()"
+                title="Translates every text of this game again with an AI on your PC, for a better translation. No translation changes until you confirm."
+                data-i18n-title="Translates every text of this game again with an AI on your PC, for a better translation. No translation changes until you confirm.">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6c.6 4.4 2.6 6.4 7 7-4.4.6-6.4 2.6-7 7-.6-4.4-2.6-6.4-7-7 4.4-.6 6.4-2.6 7-7zM18.5 3v5M16 5.5h5" /></svg>
+          <span data-i18n="Retranslate everything with AI">Retranslate everything with AI</span>
+        </button>
+      </div>
+      <select id="f-filter" class="hidden" aria-hidden="true" tabindex="-1">
+        <option value="all">all</option>
+        <option value="pending">pending</option>
+        <option value="translated">translated</option>
+        <option value="failed">failed</option>
+      </select>
+
+      <div class="row">
+        <input id="f-query" class="input grow" placeholder="search original or translation" data-i18n-ph="search original or translation"
+               oninput="debouncedLoad()" title="Search inside the original text or the translation" data-i18n-title="Search inside the original text or the translation" />
+        <span id="f-total" class="hint" style="margin:0"></span>
+        <button id="entries-retry-btn" class="btn small hidden" onclick="retryFailed()"
+                title="Put every failed text back in the queue so the AI tries it again"
+                data-i18n-title="Put every failed text back in the queue so the AI tries it again"
+                data-i18n="Try again">Try again</button>
+      </div>
+      <table class="table entries">
+        <thead><tr><th style="width:44%" data-i18n="Original">Original</th><th data-i18n="Translation (editable)">Translation (editable)</th><th style="width:180px"></th></tr></thead>
+        <tbody id="entries-body"></tbody>
+      </table>
+      <div id="entries-empty" class="empty-state hidden"></div>
+      <div class="row">
+        <button id="entries-more-btn" class="btn small" onclick="loadMore()" title="Load the next page of entries" data-i18n-title="Load the next page of entries" data-i18n="Load more">Load more</button>
+      </div>
+    </section>
+
+    <!-- ====================================================== DIAGNOSTICS -->
+    <section id="tab-diag" class="tab">
+      <h1 data-i18n="Tools">Tools</h1>
+      <p class="hint" data-i18n="For when something does not work. Nothing here is needed day to day.">For when something does not work. Nothing here is needed day to day.</p>
+
+      <div class="card">
+        <div class="card-title" data-i18n="Turn parts off to find a problem">Turn parts off to find a problem</div>
+        <p class="hint" data-i18n="If the game crashes or misbehaves, turn these off one at a time and open the game again. Close the game before you change them.">If the game crashes or misbehaves, turn these off one at a time and open the game again. Close the game before you change them.</p>
+        <div class="switch-row">
+          <div class="grow">
+            <div class="switch-title" data-i18n="Mod loader (UE4SS)">Mod loader (UE4SS)</div>
+            <div class="hint" data-i18n="Off: the game starts with no mods at all.">Off: the game starts with no mods at all.</div>
+          </div>
+          <label class="switch" title="Rename dwmapi.dll so the game starts with no injection at all (use this to test a crash)" data-i18n-title="Rename dwmapi.dll so the game starts with no injection at all (use this to test a crash)">
+            <input type="checkbox" id="sw-ue4ss" onchange="toggle('ue4ss', this.checked ? 'on' : 'off')" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+        <div class="switch-row">
+          <div class="grow">
+            <div class="switch-title" data-i18n="Translation mod">Translation mod</div>
+            <div class="hint" data-i18n="Off: other mods still load, only the translation stops.">Off: other mods still load, only the translation stops.</div>
+          </div>
+          <label class="switch" title="Disable only the translation mod, keeping UE4SS loaded" data-i18n-title="Disable only the translation mod, keeping UE4SS loaded">
+            <input type="checkbox" id="sw-mod" onchange="toggle('mod', this.checked ? 'on' : 'off')" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Easy mode 6.2: the two fixes of the game text (they were in the Images tab) -->
+      <div class="card">
+        <div class="card-title" data-i18n="Game text fixes">Game text fixes</div>
+        <div class="switch-row">
+          <div class="grow">
+            <div class="switch-title" data-i18n="Translate drop-down list options">Translate drop-down list options</div>
+            <div class="hint" data-i18n="Turn this off if a menu stops working after the translation (for example, a graphics option that does nothing). The options then stay in the original language. It changes even with the game open.">Turn this off if a menu stops working after the translation (for example, a graphics option that does nothing). The options then stay in the original language. It changes even with the game open.</div>
+          </div>
+          <label class="switch" title="Translate drop-down list options" data-i18n-title="Translate drop-down list options">
+            <input type="checkbox" id="fix-combos" onchange="setTranslateCombos(this.checked)" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+        <div class="switch-row">
+          <div class="grow">
+            <div class="switch-title" data-i18n="Use the engine font when letters go missing">Use the engine font when letters go missing</div>
+            <div class="hint" data-i18n="Turn this on if accented letters disappear from the translated text (for example, ç and õ in Portuguese). Text with Latin, Greek or Cyrillic letters then uses the engine's Roboto font, which changes how it looks. It applies to text written after you turn it on, even with the game open.">Turn this on if accented letters disappear from the translated text (for example, ç and õ in Portuguese). Text with Latin, Greek or Cyrillic letters then uses the engine's Roboto font, which changes how it looks. It applies to text written after you turn it on, even with the game open.</div>
+          </div>
+          <label class="switch" title="Use the engine font when letters go missing" data-i18n-title="Use the engine font when letters go missing">
+            <input type="checkbox" id="fix-fontfix" onchange="setFontFallback(this.checked)" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title" data-i18n="Experimental languages">Experimental languages</div>
+        <div class="switch-row">
+          <div class="grow">
+            <div class="switch-title" data-i18n="Show more languages to translate into">Show more languages to translate into</div>
+            <div class="hint" id="experimental-hint"></div>
+          </div>
+          <label class="switch" title="Adds the experimental languages to the language picker of every game" data-i18n-title="Adds the experimental languages to the language picker of every game">
+            <input type="checkbox" id="sw-experimental" onchange="setExperimentalLanguages(this.checked)" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span data-i18n="Installation check">Installation check</span>
+          <button class="btn small" onclick="runChecks()" title="Verify the whole chain: executable, UE4SS, mod folder, mods.txt, cache and logs" data-i18n-title="Verify the whole chain: executable, UE4SS, mod folder, mods.txt, cache and logs" data-i18n="Check again">Check again</button>
+        </div>
+        <ul id="checks" class="checks"></ul>
+      </div>
+
+      <div class="card">
+        <div class="card-title" data-i18n="UE4SS version">UE4SS version</div>
+        <dl class="kv">
+          <dt data-i18n="In this game">In this game</dt><dd id="ue4ss-game">—</dd>
+          <dt data-i18n="UETranslator uses">UETranslator uses</dt><dd id="ue4ss-pinned">—</dd>
+        </dl>
+        <p id="ue4ss-warning" class="rt-alert hidden"></p>
+        <p id="ue4ss-restore-note" class="hint hidden"></p>
+        <div class="row">
+          <button id="ue4ss-replace" class="btn hidden" onclick="replaceUe4ss()" data-i18n="Install UETranslator's version">Install UETranslator's version</button>
+          <button id="ue4ss-restore" class="btn hidden" onclick="restoreUe4ss()" data-i18n="Restore the old UE4SS">Restore the old UE4SS</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title" data-i18n="Logs">Logs</div>
+        <div class="seg" role="tablist" aria-label="Logs" data-i18n-aria="Logs">
+          <button class="seg-btn" data-log="mod" role="tab" aria-selected="false" onclick="loadTail('mod')" title="Last 80 lines of the mod log (hooks, cache reloads, diagnostics)" data-i18n-title="Last 80 lines of the mod log (hooks, cache reloads, diagnostics)">uetl.log</button>
+          <button class="seg-btn" data-log="ue4ss" role="tab" aria-selected="false" onclick="loadTail('ue4ss')" title="Last 80 lines of UE4SS.log (injector and mod loading)" data-i18n-title="Last 80 lines of UE4SS.log (injector and mod loading)">UE4SS.log</button>
+        </div>
+        <pre id="tail" class="log"></pre>
+      </div>
+
+      <div class="card">
+        <div class="card-title" data-i18n="Rebuild the game cache">Rebuild the game cache</div>
+        <p class="hint" data-i18n="Use after editing translations.json by hand: it writes the translations the game reads again.">Use after editing translations.json by hand: it writes the translations the game reads again.</p>
+        <button class="btn" onclick="exportCache()"
+                title="Rebuild the mod's cache.lua from translations.json (use after editing translations by hand)" data-i18n-title="Rebuild the mod's cache.lua from translations.json (use after editing translations by hand)" data-i18n="Re-export cache">Re-export cache</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title" data-i18n="Pieces of typing animations">Pieces of typing animations</div>
+        <p class="hint" data-i18n="A game that shows a line letter by letter used to send every step as a text of its own. UETranslator now waits for the line to finish, but texts collected before may still have the pieces. You see the list before anything is removed.">A game that shows a line letter by letter used to send every step as a text of its own. UETranslator now waits for the line to finish, but texts collected before may still have the pieces. You see the list before anything is removed.</p>
+        <button class="btn" onclick="findTypingPieces()"
+                title="Look for the steps of typing animations in the texts of this game (nothing is removed yet)" data-i18n-title="Look for the steps of typing animations in the texts of this game (nothing is removed yet)" data-i18n="Find pieces">Find pieces</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="lang-picker" class="modal" role="dialog" aria-modal="true" aria-hidden="true"
+       aria-labelledby="picker-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="picker-title" data-i18n="Game language">Game language</div>
+          <div class="modal-sub" id="picker-sub" data-i18n="Choose what the game text is written in and what it becomes.">Choose what the game text is written in and what it becomes.</div>
+        </div>
+        <button class="btn small" onclick="closeLangPicker()" title="Close without changing anything" data-i18n-title="Close without changing anything"
+                aria-label="Close without changing anything" data-i18n-aria="Close without changing anything">✕</button>
+      </div>
+      <div class="picker">
+        <section class="picker-col">
+          <div class="picker-label" data-i18n="Translate from">Translate from</div>
+          <div class="tiles" id="picker-source"></div>
+        </section>
+        <div class="picker-arrow" aria-hidden="true">→</div>
+        <section class="picker-col">
+          <div class="picker-label" data-i18n="Into">Into</div>
+          <div class="tiles" id="picker-target"></div>
+        </section>
+      </div>
+      <div class="modal-foot">
+        <span class="modal-note" id="picker-note"></span>
+        <div class="modal-actions">
+          <button class="btn" onclick="closeLangPicker()" data-i18n="Cancel">Cancel</button>
+          <button class="btn primary" id="picker-apply" onclick="applyLangPicker()" data-i18n="Apply">Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Retranslate wizard: model on this PC -> style of the game -> retranslate -->
+  <div id="rt-wizard" class="modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="rt-title">
+    <div class="modal-card rt-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="rt-title" data-i18n="Retranslate everything with AI">Retranslate everything with AI</div>
+          <div class="modal-sub" id="rt-sub"></div>
+        </div>
+        <button class="btn small" onclick="closeRetranslateWizard()" title="Close without changing anything" data-i18n-title="Close without changing anything"
+                aria-label="Close without changing anything" data-i18n-aria="Close without changing anything">✕</button>
+      </div>
+      <ol class="steps rt-steps" aria-label="Steps" data-i18n-aria="Steps">
+        <li data-step="model"><span class="step-num">1</span><span data-i18n="Model">Model</span></li>
+        <li data-step="style"><span class="step-num">2</span><span data-i18n="Style of the game">Style of the game</span></li>
+        <li data-step="run"><span class="step-num">3</span><span data-i18n="Retranslate">Retranslate</span></li>
+      </ol>
+
+      <div class="rt-body">
+        <!-- 1: model -->
+        <section id="rt-model" class="rt-step">
+          <p class="hint" data-i18n="A bigger model translates better but needs more video memory (VRAM). Closing the game frees its VRAM for the AI, so you can use a bigger model now and a smaller one while you play.">A bigger model translates better but needs more video memory (VRAM). Closing the game frees its VRAM for the AI, so you can use a bigger model now and a smaller one while you play.</p>
+          <div id="rt-game-open" class="rt-alert hidden" data-i18n="The game is open. Close it before retranslating: these models are sized for your card with the game closed (model + ~1.5 GB for Windows).">The game is open. Close it before retranslating: these models are sized for your card with the game closed (model + ~1.5 GB for Windows).</div>
+          <div id="rt-ollama-off" class="rt-alert hidden">
+            <span data-i18n="Ollama is not running.">Ollama is not running.</span>
+            <button class="btn small" onclick="rtStartOllama()" data-i18n="Start Ollama">Start Ollama</button>
+            <button class="btn small" onclick="openOllamaDownload()" data-i18n="Install Ollama">Install Ollama</button>
+          </div>
+          <div id="rt-vram" class="hint"></div>
+          <div id="rt-tiers" class="rt-tiers"></div>
+          <div id="rt-pull" class="hidden">
+            <div class="bar"><div id="rt-pull-bar" class="bar-fill"></div></div>
+            <div id="rt-pull-msg" class="hint"></div>
+          </div>
+        </section>
+
+        <!-- 2: style -->
+        <section id="rt-style" class="rt-step hidden">
+          <p class="hint" data-i18n="The style tells the AI what kind of game this is: setting, tone, how the characters talk. UETranslator can write it by reading the texts it already collected; check it and fix what is wrong. It is saved only for this game.">The style tells the AI what kind of game this is: setting, tone, how the characters talk. UETranslator can write it by reading the texts it already collected; check it and fix what is wrong. It is saved only for this game.</p>
+          <div class="row">
+            <button id="rt-style-auto" class="btn" onclick="rtAutoStyle()" data-i18n="Write it from the collected texts">Write it from the collected texts</button>
+          </div>
+          <textarea id="rt-style-text" class="input" rows="5"
+                    placeholder="Video game. Keep each character&#39;s voice natural and consistent." data-i18n-ph="Video game. Keep each character&#39;s voice natural and consistent."></textarea>
+        </section>
+
+        <!-- 3: run -->
+        <section id="rt-run" class="rt-step hidden">
+          <dl class="kv rt-summary">
+            <dt data-i18n="Model">Model</dt><dd id="rt-sum-model">—</dd>
+            <dt data-i18n="Translated">Translated</dt><dd id="rt-sum-translated">—</dd>
+            <dt data-i18n="Waiting">Waiting</dt><dd id="rt-sum-pending">—</dd>
+            <dt data-i18n="Failed">Failed</dt><dd id="rt-sum-failed">—</dd>
+          </dl>
+          <p class="hint" data-i18n="Every text is translated again: the ones already translated, the waiting ones and the failed ones.">Every text is translated again: the ones already translated, the waiting ones and the failed ones.</p>
+          <p class="rt-alert" data-i18n="This replaces every translation, including the ones you fixed by hand. Save a copy first if you want to keep them.">This replaces every translation, including the ones you fixed by hand. Save a copy first if you want to keep them.</p>
+          <div class="row">
+            <button class="btn" onclick="exportTranslations()" data-i18n="Save a copy (CSV)">Save a copy (CSV)</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="modal-foot">
+        <span class="modal-note" id="rt-note"></span>
+        <div class="modal-actions">
+          <button class="btn" id="rt-back" onclick="rtBack()" data-i18n="Back">Back</button>
+          <button class="btn primary" id="rt-next" onclick="rtNext()" data-i18n="Next">Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI on your PC, step by step: install Ollama -> start it -> pick a model -> test it on this PC -->
+  <div id="ai-setup" class="modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ai-title">
+    <div class="modal-card rt-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="ai-title" data-i18n="Set up the AI on your PC">Set up the AI on your PC</div>
+          <div class="modal-sub" data-i18n="Nothing changes until the last button.">Nothing changes until the last button.</div>
+        </div>
+        <button class="btn small" onclick="closeAiSetup()" title="Close without changing anything" data-i18n-title="Close without changing anything"
+                aria-label="Close without changing anything" data-i18n-aria="Close without changing anything">✕</button>
+      </div>
+      <ol class="steps rt-steps ai-steps" aria-label="Steps" data-i18n-aria="Steps">
+        <li data-step="install"><span class="step-num">1</span><span data-i18n="Install Ollama">Install Ollama</span></li>
+        <li data-step="start"><span class="step-num">2</span><span data-i18n="Start Ollama">Start Ollama</span></li>
+        <li data-step="model"><span class="step-num">3</span><span data-i18n="Model">Model</span></li>
+        <li data-step="test"><span class="step-num">4</span><span data-i18n="Test">Test</span></li>
+      </ol>
+
+      <div class="rt-body">
+        <!-- 1: install -->
+        <section id="ai-install" class="rt-step hidden">
+          <p data-i18n="Ollama is the free program that runs AI translators on your computer.">Ollama is the free program that runs AI translators on your computer.</p>
+          <div class="row">
+            <button class="btn primary" onclick="aiSetupOpenDownload()" data-i18n="Open the Ollama download page">Open the Ollama download page</button>
+          </div>
+          <p class="hint" data-i18n="Install it with the default options. This window notices when it is done.">Install it with the default options. This window notices when it is done.</p>
+        </section>
+
+        <!-- 2: start -->
+        <section id="ai-start" class="rt-step hidden">
+          <p id="ai-start-msg" class="hint" role="status"></p>
+          <div id="ai-start-error" class="rt-alert hidden" role="alert">
+            <span id="ai-start-error-text"></span>
+            <button class="btn small" onclick="aiSetupStartAgain()" data-i18n="Try again">Try again</button>
+          </div>
+        </section>
+
+        <!-- 3: model -->
+        <section id="ai-model" class="rt-step hidden">
+          <div id="ai-vram" class="hint"></div>
+          <div id="ai-no-card" class="alert danger hidden" role="alert">
+            <div class="alert-title" data-i18n="UETranslator could not recognize your video card">UETranslator could not recognize your video card</div>
+            <div class="alert-body" data-i18n="The AI will probably run on the processor. That is usually much slower than on a video card, and it takes processor time away from the game. Google Translate is the safer choice on this PC.">The AI will probably run on the processor. That is usually much slower than on a video card, and it takes processor time away from the game. Google Translate is the safer choice on this PC.</div>
+            <div class="row">
+              <button class="btn primary" id="ai-no-card-keep" onclick="closeAiSetup()">Keep Google Translate</button>
+              <button class="btn" onclick="aiSetupTryAnyway()" data-i18n="Try the AI anyway">Try the AI anyway</button>
+            </div>
+          </div>
+          <div id="ai-choices">
+            <div id="ai-tiers" class="rt-tiers"></div>
+            <details id="ai-own" class="ai-own hidden">
+              <summary id="ai-own-title"></summary>
+              <p class="hint" data-i18n="UETranslator tested only the four sizes above. Another model may translate worse or answer in a format UETranslator cannot read; the test in the next step shows it.">UETranslator tested only the four sizes above. Another model may translate worse or answer in a format UETranslator cannot read; the test in the next step shows it.</p>
+              <div id="ai-own-list" class="rt-tiers"></div>
+            </details>
+          </div>
+          <div id="ai-pull" class="hidden">
+            <div class="bar"><div id="ai-pull-bar" class="bar-fill"></div></div>
+            <div id="ai-pull-msg" class="hint"></div>
+          </div>
+        </section>
+
+        <!-- 4: test -->
+        <section id="ai-test" class="rt-step hidden">
+          <p id="ai-test-wait" class="hint hidden" role="status" data-i18n="Loading the model and translating a sample… The first time takes longer.">Loading the model and translating a sample… The first time takes longer.</p>
+          <div id="ai-test-result" class="hidden" role="status"></div>
+        </section>
+      </div>
+
+      <div class="modal-foot">
+        <span class="modal-note" id="ai-note"></span>
+        <div class="modal-actions">
+          <button class="btn" id="ai-back" onclick="aiSetupBack()" data-i18n="Back">Back</button>
+          <button class="btn hidden" id="ai-alt" onclick="aiSetupAlt()"></button>
+          <button class="btn primary" id="ai-next" onclick="aiSetupNext()" data-i18n="Next">Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="prune-dialog" class="modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="prune-title">
+    <div class="modal-card prune-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="prune-title" data-i18n="Pieces of typing animations">Pieces of typing animations</div>
+          <div class="modal-sub" id="prune-sub"></div>
+        </div>
+        <button class="btn small" onclick="closePruneDialog()" title="Close without changing anything" data-i18n-title="Close without changing anything"
+                aria-label="Close without changing anything" data-i18n-aria="Close without changing anything">✕</button>
+      </div>
+      <div class="prune-body">
+        <table class="table">
+          <thead><tr><th data-i18n="Piece">Piece</th><th data-i18n="Whole text">Whole text</th></tr></thead>
+          <tbody id="prune-list"></tbody>
+        </table>
+      </div>
+      <div class="modal-foot">
+        <span class="modal-note" data-i18n="A copy of translations.json is saved next to it first.">A copy of translations.json is saved next to it first.</span>
+        <div class="modal-actions">
+          <button class="btn" onclick="closePruneDialog()" data-i18n="Cancel">Cancel</button>
+          <button class="btn primary" id="prune-apply" onclick="applyPrune()">Remove</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- "Something wrong?": help by symptom (js/shell/help.js) -->
+  <div id="help-dialog" class="modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="help-title"
+       onclick="if (event.target === this) closeHelp()">
+    <div class="modal-card help-card">
+      <div class="modal-head">
+        <div class="modal-title" id="help-title">Something wrong?</div>
+        <button class="btn small" onclick="closeHelp()" title="Close" data-i18n-title="Close"
+                aria-label="Close" data-i18n-aria="Close">✕</button>
+      </div>
+      <div id="help-body" class="help-body"></div>
+      <div class="modal-foot">
+        <span class="modal-note"></span>
+        <div class="modal-actions">
+          <button class="btn hidden" id="help-back" onclick="helpBack()" data-i18n="Back">Back</button>
+          <button class="btn" onclick="closeHelp()" data-i18n="Close">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Easy mode 7.5: the choice of translator in Simple (js/shell/mode.js); Advanced uses the Translator tab -->
+  <div id="translator-pick" class="modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="tp-title"
+       onclick="if (event.target === this) closeTranslatorPick()">
+    <div class="modal-card tp-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="tp-title" data-i18n="Choose the translator">Choose the translator</div>
+          <div class="modal-sub" id="tp-sub"></div>
+        </div>
+        <button class="btn small" onclick="closeTranslatorPick()" title="Close" data-i18n-title="Close"
+                aria-label="Close" data-i18n-aria="Close">✕</button>
+      </div>
+      <div id="tp-body" class="tp-body"></div>
+    </div>
+  </div>
+
+  <!-- A yes/no question (askYesNo in js/core/util.js) -->
+  <div id="ask-dialog" class="modal" role="alertdialog" aria-modal="true" aria-hidden="true" aria-labelledby="ask-title" aria-describedby="ask-text"
+       onclick="if (event.target === this) answerAsk(false)">
+    <div class="modal-card ask-card">
+      <div class="modal-head">
+        <div class="modal-title" id="ask-title"></div>
+        <button class="btn small" onclick="answerAsk(false)" title="Cancel" data-i18n-title="Cancel"
+                aria-label="Cancel" data-i18n-aria="Cancel">✕</button>
+      </div>
+      <p id="ask-text" class="ask-text"></p>
+      <div class="modal-foot">
+        <span class="modal-note"></span>
+        <div class="modal-actions">
+          <button class="btn" id="ask-no" onclick="answerAsk(false)">No</button>
+          <button class="btn primary" id="ask-yes" onclick="answerAsk(true)">Yes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="i18n.js"></script>
+  <script src="flags.js"></script>
+  <script src="js/core/api.js"></script>
+  <script src="js/core/state.js"></script>
+  <script src="js/core/util.js"></script>
+  <script src="js/core/lang.js"></script>
+  <script src="js/shell/nav.js"></script>
+  <script src="js/shell/games.js"></script>
+  <script src="js/shell/lang-picker.js"></script>
+  <script src="js/tabs/add.js"></script>
+  <script src="js/tabs/home.js"></script>
+  <script src="js/tabs/translator.js"></script>
+  <script src="js/tabs/translator-opus.js"></script>
+  <script src="js/tabs/translator-ollama.js"></script>
+  <script src="js/tabs/ai-setup.js"></script>
+  <script src="js/tabs/texts.js"></script>
+  <script src="js/tabs/texts-wizard.js"></script>
+  <script src="js/tabs/images.js"></script>
+  <script src="js/tabs/tools.js"></script>
+  <script src="js/shell/help.js"></script>
+  <script src="js/shell/mode.js"></script>
+  <script src="js/boot.js"></script>
+</body>
+</html>
