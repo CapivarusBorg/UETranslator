@@ -1,0 +1,41 @@
+{
+  "current": "mygame",
+  "games": {
+    "mygame": {
+      "game_exe": "D:\\Games\\MyGame\\Binaries\\Win64\\MyGame-Win64-Shipping.exe",
+      "launcher_exe": "",
+      "process": "MyGame-Win64-Shipping.exe",
+      "engine": "5.2",
+      "store": "profiles/mygame/translations.json",
+      "source_lang": "ja",
+      "lang": "en",
+      "style": "",
+      "image_key": "F8",
+      "last_used": 0,
+      "images": {
+        "backend": "text"
+      },
+      "translate_combos": true,
+      "font_fallback": false
+    }
+  },
+  "api": {
+    "backend": "ollama",
+    "url": "http://127.0.0.1:11434/api/generate",
+    "model": "",
+    "timeout": 600,
+    "batch": 4,
+    "temperature": 0.2,
+    "num_ctx": 4096,
+    "num_predict": 1024,
+    "keep_alive": "2m",
+    "split_lines": "auto"
+  },
+  "translation": {
+    "style": "",
+    "glossary": {}
+  },
+  "ui_lang": "en",
+  "ui_mode": "simple",
+  "experimental_languages": false
+}

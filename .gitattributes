@@ -1,0 +1,10 @@
+# Fixed line endings by file type: LF in the repository and in the working directory, CRLF only
+# for .bat files (cmd.exe gets confused by goto/labels in .bat files with LF). Without this,
+# Git for Windows' core.autocrlf converts at checkout and GitHub Desktop warns about every LF file.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.exe binary
+*.ttf binary

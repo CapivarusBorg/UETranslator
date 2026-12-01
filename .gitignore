@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# PyInstaller
+build/
+dist/
+*.spec
+!uetl-ui.spec
+# The finished .exe (build-exe.bat): UETranslator.exe + uetl-ui-files\ (--onedir, Q6) and what the .exe
+# creates next to itself (uetl.config.json, profiles\, models\, logs)
+release/
+
+# Local configuration (holds machine paths and the chosen model)
+uetl.config.json
+# Temporary files from saving (uetl.config.json.<random>.tmp is a copy of the config above)
+uetl.config.json.tmp
+uetl.config.json.lock
+*.tmp
+
+# Collected translations: they contain the game's original text (do not publish)
+translations.json
+profiles/
+
+# Downloaded models (Opus-MT, OCR, temporary GGUF)
+models/
+
+# Logs and run state (the .log.1 files are the ones that went past 1 MB)
+*.log
+*.log.1
+.uetl-bridge.lock
+.uetl-play-*.json
+
+# Tests
+tests/_tmp*/
+
+# Local notes (guide, research), not versioned
+notas/
+
+# System / editors
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
