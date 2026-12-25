@@ -73,13 +73,15 @@ def _handler(api: Api, token: str):
             return ""
 
         def do_POST(self):  # noqa: N802
-            if not self.path.startswith("/api/"):
-                self.send_error(404)
-                return
             try:
                 length = max(0, int(self.headers.get("Content-Length") or 0))
             except ValueError:
                 length = 0
+            if not self.path.startswith("/api/"):
+                if length > 0:  # an unread body makes Windows drop the connection before the answer is read
+                    self.rfile.read(min(length, _MAX_DRAIN))
+                self.send_error(404)
+                return
             refusal = self._refusal()
             if refusal:
                 if length > 0:

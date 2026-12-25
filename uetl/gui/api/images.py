@@ -430,9 +430,9 @@ class ImagesMixin:
     def images_clear(self, slug: str | None = None) -> dict:
         """Delete every translated image of the game (:func:`image_translate.clear_translations`).
 
-        For an image that misbehaves in the game (a screen whose mouse stops working) or a screen the
-        player wants back in the original: after this and a restart of the game, only the screens
-        scanned again are translated. ``removed`` says how many translated images were deleted.
+        For an image that hides or spoils something on a screen, or a screen the player wants back in
+        the original: after this and a restart of the game, only the screens scanned again are
+        translated. ``removed`` says how many translated images were deleted.
         """
         real_slug, _game = self._game(slug)
         if (refusal := self._profile_busy(real_slug)) is not None:

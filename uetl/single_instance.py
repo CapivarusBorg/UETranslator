@@ -10,12 +10,14 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 
 from . import paths
 from .messages import msg
 
 MUTEX_NAME = "Local\\uetl-ui"
 WINDOW_TITLE = "UETranslator — Unreal Game Translator"  # the title of the interface window (gui/app.py)
+WINDOW_CLASS = "WindowsForms"  # how the class of its window starts (pywebview)
 _SYNCHRONIZE = 0x00100000
 _ERROR_ALREADY_EXISTS = 183
 _SW_RESTORE = 9
@@ -44,14 +46,18 @@ def _user32():
     from ctypes import wintypes
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
-    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
-    user32.FindWindowW.restype = wintypes.HWND
+    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.FindWindowExW.restype = wintypes.HWND
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.restype = ctypes.c_int
     user32.IsIconic.argtypes = [wintypes.HWND]
     user32.IsIconic.restype = wintypes.BOOL
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.ShowWindow.restype = wintypes.BOOL
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     user32.SetForegroundWindow.restype = wintypes.BOOL
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.restype = wintypes.BOOL
     return user32
 
 
@@ -78,12 +84,26 @@ def claim_ui() -> bool:
     return True
 
 
+def _ui_window(user32) -> int:
+    """The window of the interface, or 0. The title alone does not tell: the taskbar of Windows 11 keeps
+    windows of its own (TabProxyWindow) with the title of others, even of some that are gone."""
+    import ctypes
+
+    hwnd = 0
+    while hwnd := user32.FindWindowExW(None, hwnd, None, WINDOW_TITLE):
+        name = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, name, len(name))
+        if name.value.startswith(WINDOW_CLASS):
+            return hwnd
+    return 0
+
+
 def focus_existing_window() -> bool:
     """Bring the window of the interface that is already open to the front. True if it was found."""
     user32 = _user32()
     if user32 is None:
         return False
-    hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+    hwnd = _ui_window(user32)
     if not hwnd:
         return False
     if user32.IsIconic(hwnd):
@@ -124,8 +144,20 @@ def detached_env() -> dict:
     return env
 
 
-def open_ui(log=print) -> bool:
-    """Start the interface detached unless it is already open. True if started."""
+def ui_window_shown() -> bool | None:
+    """Is the window of the interface on the screen? None outside Windows, where there is no telling."""
+    user32 = _user32()
+    if user32 is None:
+        return None
+    hwnd = _ui_window(user32)
+    return bool(hwnd and user32.IsWindowVisible(hwnd))
+
+
+def open_ui(log=print, wait: float = 0.0) -> bool:
+    """Start the interface detached unless it is already open. True if started.
+
+    ``wait``: go on only when its window is on the screen, after at most this many seconds.
+    """
     if ui_running():
         log(msg("log_play_ui_was_open"))
         return False
@@ -136,7 +168,7 @@ def open_ui(log=print) -> bool:
             | getattr(subprocess, "DETACHED_PROCESS", 0)
         )
     try:
-        subprocess.Popen(
+        process = subprocess.Popen(
             ui_command(),
             cwd=paths.app_dir(),
             env=detached_env(),
@@ -149,4 +181,7 @@ def open_ui(log=print) -> bool:
         log(msg("log_play_ui_failed", error=exc))
         return False
     log(msg("log_play_ui_opened"))
+    end = time.monotonic() + wait
+    while time.monotonic() < end and process.poll() is None and ui_window_shown() is False:
+        time.sleep(0.05)
     return True

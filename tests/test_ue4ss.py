@@ -179,6 +179,9 @@ class FakeButton:
 
 
 IMAGES_STUBS = """
+Programs = {}  -- what the mod tried to start (it must start nothing)
+os.execute = function(command) table.insert(Programs, tostring(command)) end
+io.popen = function(command) table.insert(Programs, tostring(command)) end
 Imgs, Borders, Buttons, Combos = {}, {}, {}, {}
 Others = {}
 Calls = { Image = 0, Border = 0, Button = 0 }
@@ -719,9 +722,14 @@ class FakeCombo:
         self.address = 0x7000 + FakeCombo.seq
         self.options = list(options)
         self.selected = selected
+        self.opened = False
+        self.refills = 0
 
     def GetFullName(self) -> str:
         return f"ComboBoxString /Engine/Transient.Combo_{self.address}"
+
+    def IsOpen(self) -> bool:
+        return self.opened
 
     def GetAddress(self) -> int:
         return self.address
@@ -737,12 +745,15 @@ class FakeCombo:
 
     def ClearOptions(self) -> None:
         self.options = []
+        self.opened = False  # the engine closes the list (SComboBox::OnSelectionChanged_Internal)
+        self.refills += 1
 
     def AddOption(self, option: str) -> None:
         self.options.append(option)
 
     def SetSelectedOption(self, option: str) -> None:
         self.selected = option
+        self.selected_index = self.options.index(option) if option in self.options else -1
 
 
 class NoImportLibrary(FakeLibrary):
@@ -1009,6 +1020,53 @@ def test_combo_options_are_text() -> None:
     lua.execute("run_loops()")
     check(quality.options == ["Alta", "Média"], "with image translation off the combos still translate",
           str(quality.options))
+
+
+def test_combo_open_or_with_twin_options() -> None:
+    print("== 17c. an open drop-down list is left alone; two options with one translation stay two ==")
+    reset_images()
+    texts = FakeTextCache()
+    texts.translations.update({"高": "High", "低": "Low"})
+    combo = FakeCombo(["高", "低"], "低")
+    combo.opened = True
+    lua, _lib = images_mod([], combos=[combo], translate=texts)
+    lua.execute("run_loops()")
+    check(combo.opened and combo.options == ["高", "低"] and combo.refills == 0,
+          "the list the player has open does not close under the pointer", f"{combo.options} open={combo.opened}")
+    texts.translations["低"] = "Lower"  # fixed meanwhile: the pass after the list closes uses the new text
+    combo.opened = False
+    lua.execute("run_loops()")
+    lua.execute("run_loops()")
+    check(combo.options == ["High", "Lower"] and combo.selected == "Lower" and combo.refills == 1,
+          "it is translated once it closes, only once", f"{combo.options} / {combo.selected} / {combo.refills}")
+    texts.translations["低"] = "Low"
+    combo.opened = True
+    lua.execute("run_loops()")
+    combo.opened = False
+    lua.execute("run_loops()")
+    check(combo.options == ["High", "Low"] and combo.selected == "Low",
+          "a list already translated and open keeps the game's options behind it", f"{combo.options} / {combo.selected}")
+
+    twins = FakeTextCache()
+    twins.translations.update({"高": "High", "強": "High", "低": "Low"})
+    effect = FakeCombo(["高", "強", "低", "低"], "強")
+    lua2, _lib2 = images_mod([], combos=[effect], translate=twins)
+    lua2.execute("run_loops()")
+    lua2.execute("run_loops()")
+    check(effect.selected_index == 1 and [text.strip() for text in effect.options] == ["High", "High", "Low", "Low"],
+          "the second of two options with one translation stays selected", f"{effect.options} / {effect.selected_index}")
+    check(effect.options[2] == effect.options[3] and effect.refills == 1,
+          "options the game itself repeats stay equal, and nothing is filled again", f"{effect.options} / {effect.refills}")
+    # "Low" and "low" are one option to the engine (FString compares with no regard to case)
+    cased = FakeTextCache()
+    cased.translations.update({"弱": "Low", "低": "low", "英語": "English"})
+    quality = FakeCombo(["弱", "低", "英語", "English", "ENGLISH"], "低")
+    lua3, _lib3 = images_mod([], combos=[quality], translate=cased)
+    lua3.execute("run_loops()")
+    check(quality.options[:2] == ["Low", "low "] and quality.selected_index == 1,
+          "two translations that differ only in case are told apart too", f"{quality.options} / {quality.selected_index}")
+    check(quality.options[2:] == ["English ", "English", "ENGLISH"],
+          "the space goes on the translation, never on an option of the game", str(quality.options))
 
 
 def test_profile_combos_reach_the_game() -> None:
@@ -1314,6 +1372,31 @@ def check(cond: bool, label: str, detail: str = "") -> None:
         failures.append(label)
 
 
+def test_the_mod_starts_no_program() -> None:
+    """In a game a console window opens for each one. It takes the front while the game loads, and Unreal
+    can then stay "inactive": every button lights up and none of them works (uetl/game_window.py)."""
+    print("== 28. the mod starts no program ==")
+    found = []
+    for folder, _dirs, names in os.walk(os.path.join(ROOT, "ue4ss")):
+        for name in names:
+            if not name.endswith(".lua"):
+                continue
+            with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                for number, line in enumerate(fh, 1):
+                    if re.search(r"\bos\s*\.\s*execute\b|\bio\s*\.\s*popen\b", line.split("--", 1)[0]):
+                        found.append(f"{name}:{number}")
+    check(not found, "no os.execute and no io.popen in its code", str(found))
+    for on in (False, True):
+        shutil.rmtree(images_dir(), ignore_errors=True)
+        if on:  # as UETranslator leaves it when the images are turned on
+            os.makedirs(images_dir())
+            open(os.path.join(images_dir(), "enabled"), "w", encoding="utf-8").close()
+        lua, _lib = images_mod([], images=[FakeImage("/Game/UI/Logo.Logo", FakeWorld())])
+        lua.execute("run_loops()")
+        started = list(lua.globals().Programs.values())
+        check(not started, f"none when the game starts, images {'on' if on else 'off'}", str(started))
+
+
 def runtime():
     try:
         from lupa import lua54  # type: ignore
@@ -1439,6 +1522,7 @@ def main() -> int:
     test_scan_does_at_most_8_dumps_per_callback()
     test_only_textures_we_imported_are_remapped()
     test_combo_options_are_text()
+    test_combo_open_or_with_twin_options()
     test_profile_combos_reach_the_game()
     test_scan_is_a_session_in_the_mod()
     test_scan_survives_a_broken_widget()
@@ -1449,6 +1533,7 @@ def main() -> int:
     test_failing_targets_are_given_up()
     test_busy_is_let_go()
     test_tables_do_not_only_grow()
+    test_the_mod_starts_no_program()
 
     print()
     if failures:

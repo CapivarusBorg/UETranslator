@@ -85,18 +85,24 @@ class TranslateMixin:
         return picked
 
     @api_method
-    def ai_setup_test(self, model: str, slug: str | None = None) -> dict:
-        """The last step of the AI setup: translate a few short lines with ``model`` and measure it.
+    def ai_setup_test(self, model: str, slug: str | None = None, test_id: str = "") -> dict:
+        """The AI setup's "Test this model": translate a few short lines with ``model`` and measure it.
 
         Nothing is saved: the translator is built from a copy of the config with the AI and this
         model (as ``suggest_style`` does). The lines go one per request, as while playing. The first
         request also loads the model (``load_seconds``); ``seconds`` is the median of the others.
         ``processor`` says where Ollama put the model (see ``processor_of``) and ``verdict`` how
         the seconds per line compare with ``AI_TEST_GOOD_SECONDS`` / ``AI_TEST_SLOW_SECONDS``.
+
+        The screen does not wait for a test: one left behind (``ai_setup_test_stop``, or a newer
+        test) stops at its next line and answers ``replaced``.
         """
         model = (model or "").strip()
         if not model:
             return {"ok": False, "error": msg("translator_no_model")}
+        with self._lock:
+            self._ai_test_run += 1
+            run = self._ai_test_run
         cfg = json.loads(json.dumps(self._cfg()))  # a copy: nothing of this test is saved
         cfg.setdefault("api", {}).update({"backend": "ollama", "model": model})
         samples = self._ai_test_samples(cfg, slug)
@@ -107,8 +113,11 @@ class TranslateMixin:
                 return {"ok": False, "error": problem}
             times: list[float] = []
             outputs: list[str] = []
-            with self._using_translator(tr):
+            # One at a time: two models sharing the card would change what is measured here.
+            with self._ai_test_lock, self._using_translator(tr):
                 for n, line in enumerate(samples):
+                    if run != self._ai_test_run or (test_id and test_id == self._ai_test_left):
+                        return {"ok": False, "replaced": True}
                     started = time.time()
                     out = tr.translate_batch([{"id": f"s{n}", "source": line, "max_chars": 0}])
                     times.append(time.time() - started)
@@ -139,6 +148,13 @@ class TranslateMixin:
             "gpu_percent": gpu_percent,
             "verdict": verdict_of(seconds),
         }
+
+    @api_method
+    def ai_setup_test_stop(self, test_id: str) -> dict:
+        """The screen left this test: it stops at its next line. By its id, because each call runs on a
+        thread of its own: a late stop must not end the next test, nor an early one be missed."""
+        self._ai_test_left = str(test_id or "")
+        return {"ok": True}
 
     @api_method
     def test_phrase(self, text: str, slug: str | None = None) -> dict:

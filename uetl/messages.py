@@ -290,6 +290,7 @@ MESSAGES: dict[str, str] = {
     "log_play_register_failed": "[warn] could not register the active game for the UI: {error}",
     "log_play_update_failed": "[warn] could not update the active game for the UI: {error}",
     "log_play_opened": "[play] game opened. Close the game to stop the bridge.",
+    "log_play_window_back": "[play] another window took the front while the game was opening; told the game it is active again, so its buttons take clicks",
     "log_play_stopping": "[play] stopping",
     "log_play_cleanup_failed": "[warn] could not clean up the active game state: {error}",
     "log_play_session_end": "[play] end of session: +{count} translated, {pending} pending, {total} in total",

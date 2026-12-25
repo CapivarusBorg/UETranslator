@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import threading
 from ..jobs import STOPPING
-from ... import bridge as bridge_mod, config, play_state, profiles, opus_model, installer
+from ... import bridge as bridge_mod, config, game_window, play_state, profiles, opus_model, installer
 from ...messages import log_entry, msg, parse_log
 from ...store import Store, StoreError
 from .core import MOD_SOURCE, api_method
@@ -96,6 +96,10 @@ class BridgeMixin:
             threading.Thread(
                 target=self._stop_when_game_closes, args=(stop, finished, game),
                 name="uetl-bridge-watch", daemon=True,
+            ).start()
+            threading.Thread(
+                target=game_window.keep_clickable, args=(game.get("game_exe") or "", finished),
+                kwargs={"log": self._log}, name="uetl-bridge-window", daemon=True,
             ).start()
             try:
                 bridge_mod.run(

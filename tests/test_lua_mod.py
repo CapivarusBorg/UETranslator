@@ -107,7 +107,9 @@ class Kismet:
 STUBS = """
 Hooks = {}
 World = { TextBlock = {}, RichTextBlock = {} }
+Functions = {}  -- "class path:function" -> the function object, under the class that declares it
 function StaticFindObject(path)
+  if Functions[path] then return Functions[path] end
   if path == "/Script/Engine.Default__KismetTextLibrary" then return KismetObj end
   if path == "/Engine/EngineFonts/Roboto.Roboto" then return FontObj end
   return nil
@@ -566,17 +568,26 @@ def main() -> int:
             return self.s
 
     class UClass:
-        def __init__(self, full):
+        def __init__(self, full, parent=None):
             self.full = full
+            self.parent = parent
+
+        def IsValid(self):
+            return self.full is not None
 
         def GetFullName(self):
+            if self.full is None:
+                native_calls_on_null.append(1)
             return self.full
+
+        def GetSuperStruct(self):
+            return UClass(self.parent)
 
     native_calls_on_null = []  # in the real game, GetClass() on a null Object crashes UE4SS (read at 0x10)
 
     class UObj:
-        def __init__(self, cls_full):
-            self.cls = UClass(cls_full) if cls_full else None
+        def __init__(self, cls_full, parent=None):
+            self.cls = UClass(cls_full, parent) if cls_full else None
 
         def IsValid(self):
             return self.cls is not None
@@ -588,8 +599,8 @@ def main() -> int:
             return self.cls
 
     class Delegate:
-        def __init__(self, cls_full, fn):
-            self.Object = UObj(cls_full)
+        def __init__(self, cls_full, fn, parent=None):
+            self.Object = UObj(cls_full, parent)
             self.FunctionName = FName(fn)
 
     class BoundBlock(Widget):
@@ -620,6 +631,55 @@ def main() -> int:
     check(hooks["/Game/UI/WBP_X.WBP_X_C:Get_Text_0"] is not None and regs["/Game/UI/WBP_X.WBP_X_C:Get_Text_0"] == 1,
           "Blueprint function: the blueprint path without the class type, post-only hook")
     check(native.set_calls == 0 and bp.set_calls == 0, "no SetText on the widget with a binding (it would freeze the binding)")
+    # the editor can leave a text in the property of a widget with a binding: SetText would undo the binding
+    price = BoundBlock("Price", Delegate("Class /Script/Game.MyWidget", "GetPrice"))
+    label = BoundBlock("Label", Delegate(None, "None"))
+    for blk in (price, label):
+        blk.text = FText("価格")
+        lua_bind.globals().add_widget("TextBlock", blk)
+    write_cache({"価格": "Price"})
+    for _ in range(3):
+        lua_bind.globals().run_loops()
+    check(price.set_calls == 0 and price.text.s == "価格", "a leftover text in a widget with a binding is not written",
+          f"calls={price.set_calls} text={price.text.s!r}")
+    check(label.set_calls == 1 and label.text.s == "Price", "the same text in a widget with no binding is translated",
+          f"calls={label.set_calls} text={label.text.s!r}")
+    left = BoundBlock("Left", Delegate("Class /Script/Game.MyWidget", "GetPrice"))
+    left.text = FText("余り")
+    lua_bind.globals().add_widget("TextBlock", left)
+    lua_bind.globals().run_loops()
+    check("余り" not in pending_texts(), "...and this widget does not ask for its translation", str(pending_texts()))
+    # C++ binds a function of its own class, and the object is of the Blueprint class made from it
+    lua_bind.globals().Functions["/Script/Game.HudBase:GetHpText"] = Widget("GetHpText")
+    lua_bind.globals().add_widget("TextBlock", BoundBlock("Inherited", Delegate(
+        "WidgetBlueprintGeneratedClass /Game/UI/WBP_Hud.WBP_Hud_C", "GetHpText", "Class /Script/Game.HudBase")))
+    lua_bind.globals().run_loops()
+    check(regs["/Script/Game.HudBase:GetHpText"] == 1 and regs["/Game/UI/WBP_Hud.WBP_Hud_C:GetHpText"] is None,
+          "a function from a parent class is hooked under the class that has it", str(list(regs.keys())[-3:]))
+
+    class BoundBox(Editable):
+        def __init__(self, name, read_only):
+            super().__init__(name, text="価格", hint="価格", read_only=read_only)
+            self.hint_calls = 0
+
+        def GetPropertyValue(self, prop):
+            if prop in ("TextDelegate", "HintTextDelegate"):
+                return Delegate("Class /Script/Game.MyBox", f"{prop}Of{self.name}")
+            return super().GetPropertyValue(prop)
+
+        def SetHintText(self, ft):
+            self.hint_calls += 1
+
+    shown_value, typed = BoundBox("Shown", True), BoundBox("Typed", False)
+    lua_bind.globals().World.EditableTextBox = lua_bind.table(shown_value, typed)
+    lua_bind.globals().run_loops()
+    check([shown_value.set_calls, shown_value.hint_calls, typed.set_calls, typed.hint_calls] == [0, 0, 0, 0],
+          "text boxes: a binding of the text or of the hint is not undone either",
+          str([shown_value.set_calls, shown_value.hint_calls, typed.set_calls, typed.hint_calls]))
+    check(all(regs[f"/Script/Game.MyBox:{name}"] == 1
+              for name in ("TextDelegateOfShown", "HintTextDelegateOfShown", "HintTextDelegateOfTyped")),
+          "...and their functions are hooked, so they are translated")
+    check(regs["/Script/Game.MyBox:TextDelegateOfTyped"] is None, "what the player types in a bound box stays the player's")
     check(not native_calls_on_null, "never calls GetClass() on a null Object (it crashed the game)")
     check(not any("SomeFunction" in str(k) or ":None" in str(k) for k in regs.keys()),
           "no binding (empty delegate or no object) gets no hook")
@@ -678,6 +738,10 @@ def main() -> int:
         """Every call goes through the mod's hooks, as in the engine (the mod itself included)."""
         lua = None
         clears = 0
+        opened = False
+
+        def IsOpen(self):
+            return self.opened
 
         def _hook(self, name, kind, first, second=None):
             # The ctx is born in Lua: the simulator (lupa) returns the wrong object from Param.get()
@@ -743,6 +807,17 @@ def main() -> int:
     bridge_mod.write_settings(MOD, "ja", "F8", True)
     lua_hc.globals().run_loops()
     check(hc.options == ["High", "Fullscreen", "30"], "turning it back on translates again", str(hc.options))
+    hc.opened = True  # the player looks at the list while the switch is turned off
+    bridge_mod.write_settings(MOD, "ja", "F8", False)
+    for _ in range(3):
+        lua_hc.globals().run_loops()
+    check(hc.options == ["High", "Fullscreen", "30"] and hc.GetSelectedOption() == "高",
+          "turned off with the list open: it waits, and the game still reads its own option",
+          f"{hc.options} / {hc.GetSelectedOption()}")
+    hc.opened = False
+    lua_hc.globals().run_loops()
+    check(hc.options == ["高", "フルスクリーン", "30"] and hc.selected == "高",
+          "...and gets its original options back once it closes", f"{hc.options} / {hc.selected}")
     os.remove(os.path.join(MOD, "scripts", "images.lua"))
 
     print("== 25. fallback font: letters that Roboto covers (B7, optional) ==")

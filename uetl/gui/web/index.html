@@ -377,7 +377,7 @@
         </span>
         <span class="ollama-actions">
           <button id="btn-ai-setup" class="btn small ghost" onclick="openAiSetup('ai')"
-                  title="Install Ollama, start it, pick a model and test it on this PC. Nothing changes until the last button." data-i18n-title="Install Ollama, start it, pick a model and test it on this PC. Nothing changes until the last button." data-i18n="Set up step by step">Set up step by step</button>
+                  title="Install Ollama, start it and pick a model. Nothing changes until the last button." data-i18n-title="Install Ollama, start it and pick a model. Nothing changes until the last button." data-i18n="Set up step by step">Set up step by step</button>
           <button id="btn-ollama" class="btn small" onclick="startOllama()"
                   title="Start Ollama in the background. It launches the Ollama app when it is installed (same settings and model folder as when you open it yourself), otherwise 'ollama serve'. As soon as the server answers the button turns into 'Shutdown Ollama', so a second instance is never started." data-i18n-title="Start Ollama in the background. It launches the Ollama app when it is installed (same settings and model folder as when you open it yourself), otherwise 'ollama serve'. As soon as the server answers the button turns into 'Shutdown Ollama', so a second instance is never started.">Start Ollama</button>
           <button id="btn-ollama-stop" class="btn small danger hidden" onclick="stopOllama()"
@@ -608,8 +608,8 @@
           <button id="images-apply" class="btn" onclick="applyImages()"
                   title="Ask the running mod to reapply the translated images now" data-i18n-title="Ask the running mod to reapply the translated images now" data-i18n="Apply images">Apply images</button>
           <button id="images-clear" class="btn danger" onclick="clearImages()"
-                  title="Delete every translated picture of this game, for when one breaks a screen (the mouse stops working, for example). The game shows the original pictures after it restarts."
-                  data-i18n-title="Delete every translated picture of this game, for when one breaks a screen (the mouse stops working, for example). The game shows the original pictures after it restarts."
+                  title="Delete every translated picture of this game, for when one hides or spoils something on a screen. The game shows the original pictures after it restarts."
+                  data-i18n-title="Delete every translated picture of this game, for when one hides or spoils something on a screen. The game shows the original pictures after it restarts."
                   data-i18n="Delete translated images">Delete translated images</button>
         </div>
         <div id="images-status" class="hint"></div>
@@ -917,7 +917,7 @@
     </div>
   </div>
 
-  <!-- AI on your PC, step by step: install Ollama -> start it -> pick a model -> test it on this PC -->
+  <!-- AI on your PC, step by step: install Ollama -> start it -> pick a model (testing it is a choice) -->
   <div id="ai-setup" class="modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ai-title">
     <div class="modal-card rt-card">
       <div class="modal-head">
@@ -932,7 +932,6 @@
         <li data-step="install"><span class="step-num">1</span><span data-i18n="Install Ollama">Install Ollama</span></li>
         <li data-step="start"><span class="step-num">2</span><span data-i18n="Start Ollama">Start Ollama</span></li>
         <li data-step="model"><span class="step-num">3</span><span data-i18n="Model">Model</span></li>
-        <li data-step="test"><span class="step-num">4</span><span data-i18n="Test">Test</span></li>
       </ol>
 
       <div class="rt-body">
@@ -969,7 +968,7 @@
             <div id="ai-tiers" class="rt-tiers"></div>
             <details id="ai-own" class="ai-own hidden">
               <summary id="ai-own-title"></summary>
-              <p class="hint" data-i18n="UETranslator tested only the four sizes above. Another model may translate worse or answer in a format UETranslator cannot read; the test in the next step shows it.">UETranslator tested only the four sizes above. Another model may translate worse or answer in a format UETranslator cannot read; the test in the next step shows it.</p>
+              <p class="hint" data-i18n="UETranslator tested only the four sizes above. Another model may translate worse or answer in a format UETranslator cannot read; you can test it before using it.">UETranslator tested only the four sizes above. Another model may translate worse or answer in a format UETranslator cannot read; you can test it before using it.</p>
               <div id="ai-own-list" class="rt-tiers"></div>
             </details>
           </div>
@@ -979,7 +978,7 @@
           </div>
         </section>
 
-        <!-- 4: test -->
+        <!-- the test of the picked model, only when asked for -->
         <section id="ai-test" class="rt-step hidden">
           <p id="ai-test-wait" class="hint hidden" role="status" data-i18n="Loading the model and translating a sample… The first time takes longer.">Loading the model and translating a sample… The first time takes longer.</p>
           <div id="ai-test-result" class="hidden" role="status"></div>
@@ -991,7 +990,7 @@
         <div class="modal-actions">
           <button class="btn" id="ai-back" onclick="aiSetupBack()" data-i18n="Back">Back</button>
           <button class="btn hidden" id="ai-alt" onclick="aiSetupAlt()"></button>
-          <button class="btn primary" id="ai-next" onclick="aiSetupNext()" data-i18n="Next">Next</button>
+          <button class="btn primary" id="ai-next" onclick="aiSetupNext()" data-i18n="Use the AI to translate">Use the AI to translate</button>
         </div>
       </div>
     </div>

@@ -501,6 +501,7 @@ def _play_log(always: bool = False) -> str:
 QUICK_EXIT_SECONDS = 15.0  # a game that ends sooner than this probably handed over to another process
 FIND_GAME_SECONDS = 120.0  # how long play looks for that process before giving up (C11: a slow DRM)
 LONG_RUN_GRACE_SECONDS = 10.0  # after a long run, how long play still looks for a relaunched game
+UI_WINDOW_SECONDS = 5.0  # how long play waits for the window of the interface before it opens the game
 
 
 class AttachedGame:
@@ -708,6 +709,23 @@ def cmd_play(args, cfg) -> int:
             )
             images_thread.start()
 
+    try:
+        # Before the interface opens: it starts on the current game. The config may have changed since
+        # play started (the UI writes to it): the mark goes in the re-read config, not in the one read
+        # at the start.
+        with config.edit(CONFIG_PATH) as latest:
+            config.mark_game_used(latest, slug)
+    except (OSError, KeyError) as exc:  # KeyError: the profile was deleted meanwhile
+        print(msg("log_play_recent_failed", error=exc))
+
+    if not getattr(args, "no_ui", False):
+        from . import single_instance
+
+        # The interface first, and the game once its window is up. A window that shows up after the one
+        # of the game takes the front from it, in the middle of its loading (see game_window), and
+        # leaves it behind.
+        single_instance.open_ui(wait=UI_WINDOW_SECONDS)
+
     process_name = game.get("process") or os.path.basename(exe)
     open_already = find_game_pids(process_name)
     if open_already:
@@ -721,13 +739,6 @@ def cmd_play(args, cfg) -> int:
             stop.set()
             print(msg("log_play_open_failed", error=exc))
             return 2
-    try:
-        # The config may have changed since play started (the UI writes to it): the mark goes in
-        # the re-read config, not in the one read at the start.
-        with config.edit(CONFIG_PATH) as latest:
-            config.mark_game_used(latest, slug)
-    except (OSError, KeyError) as exc:  # KeyError: the profile was deleted while the game was opening
-        print(msg("log_play_recent_failed", error=exc))
 
     status_path = ""
     if not already_served:
@@ -739,6 +750,11 @@ def cmd_play(args, cfg) -> int:
         except OSError as exc:
             print(msg("log_play_register_failed", error=exc))
 
+    from . import game_window
+
+    # A window that takes the front while the game loads can leave every button of it dead.
+    threading.Thread(target=game_window.keep_clickable, args=(exe, stop), kwargs={"log": print}, daemon=True).start()
+
     def adopt_pid(pid: int) -> None:
         """The game relaunched itself: the interface must look for the new process."""
         if status_path:
@@ -747,10 +763,6 @@ def cmd_play(args, cfg) -> int:
             except (OSError, ValueError) as exc:
                 print(msg("log_play_update_failed", error=exc))
 
-    if not getattr(args, "no_ui", False):
-        from . import single_instance
-
-        single_instance.open_ui()
     print(msg("log_play_opened"))
     try:
         wait_for_game(proc, process_name, adopt_pid, log=print)
@@ -776,7 +788,7 @@ def cmd_play(args, cfg) -> int:
 
 
 def cmd_bridge(args, cfg) -> int:
-    from . import bridge
+    from . import bridge, game_window
 
     mod_dir = resolve_mod_dir(args, cfg)
     if not os.path.isdir(mod_dir):
@@ -793,6 +805,12 @@ def cmd_bridge(args, cfg) -> int:
         print(f"[ai] {url} ({model})" if url else f"[ai] {model}")
     else:
         print("[ai] off: only collects texts and exports the cache")
+    game = pick_game(args, cfg)[1]
+    finished = threading.Event()
+    if not args.once:
+        # A window that takes the front while the game loads can leave every button of it dead.
+        threading.Thread(target=game_window.keep_clickable, args=(game.get("game_exe") or "", finished),
+                         kwargs={"log": print}, daemon=True).start()
     try:
         return bridge.run(
             store_path(args, cfg),
@@ -801,14 +819,16 @@ def cmd_bridge(args, cfg) -> int:
             poll=args.poll,
             once=args.once,
             limit=args.limit,
-            source_lang=profiles.languages(pick_game(args, cfg)[1])[0],
-            scan_key=profiles.image_scan_key(pick_game(args, cfg)[1]),
-            translate_combos=profiles.translate_combos(pick_game(args, cfg)[1]),
-            font_fallback=profiles.font_fallback(pick_game(args, cfg)[1]),
+            source_lang=profiles.languages(game)[0],
+            scan_key=profiles.image_scan_key(game),
+            translate_combos=profiles.translate_combos(game),
+            font_fallback=profiles.font_fallback(game),
         )
     except KeyboardInterrupt:
         print("\n[bridge] stopped")
         return 0
+    finally:
+        finished.set()
 
 
 # ------------------------------------------------------------------------ main

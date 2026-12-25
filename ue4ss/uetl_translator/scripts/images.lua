@@ -155,12 +155,6 @@ local function images_enabled()
   return CONFIG.image_dir ~= nil and file_exists(CONFIG.image_dir .. "/enabled")
 end
 
-local function ensure_dirs()
-  if not os or not os.execute then return end
-  if CONFIG.image_dir then pcall(os.execute, 'mkdir "' .. CONFIG.image_dir .. '" 2>nul') end
-  if CONFIG.dump_dir then pcall(os.execute, 'mkdir "' .. CONFIG.dump_dir .. '" 2>nul') end
-end
-
 -- ASCII ranges spelled out: %w follows the process locale and lets bytes of
 -- accented/CJK names through into file names.
 local function sanitize(s)
@@ -1114,8 +1108,7 @@ end
 
 local function apply_combos_inner()
   load_combos()
-  local combos = FindAllOf("ComboBoxString")
-  if not combos then return 0 end
+  local combos = FindAllOf("ComboBoxString") or {}
   local changed = 0
   local seen = {}
   for _, combo in pairs(combos) do
@@ -1144,10 +1137,29 @@ local function apply_combos_inner()
       local key = tostring(address or name)
       local state = combo_state[key]
       local originals = (state and same_list(shown, state.shown)) and state.originals or shown
-      local options = {}
-      for i, option in ipairs(originals) do options[i] = translate_combo_text(option) end
-      combo_state[key] = { shown = options, originals = originals }
-      if same_list(options, shown) then return end
+      -- The game finds an option by its text, and "Low" and "low" are the same text to it: of two
+      -- options with one translation, the first would get chosen.  A space at the end tells them apart,
+      -- never on an option that stays as the game wrote it.
+      local options, taken = {}, {}
+      for i, option in ipairs(originals) do
+        options[i] = translate_combo_text(option)
+        if options[i] == option then taken[option:lower()] = option end
+      end
+      for i, option in ipairs(originals) do
+        local text = options[i]
+        if text ~= option then
+          while taken[text:lower()] and taken[text:lower()] ~= option do text = text .. " " end
+          taken[text:lower()] = option
+          options[i] = text
+        end
+      end
+      local open = false
+      if not same_list(options, shown) then
+        -- Filling the list again closes it under the player's pointer: wait for it to be closed.
+        pcall(function() open = combo:IsOpen() == true end)
+      end
+      combo_state[key] = { shown = open and shown or options, originals = originals }
+      if open or same_list(options, shown) then return end
       combo:ClearOptions()
       for _, option in ipairs(options) do combo:AddOption(option) end
       local new_selected = selected_index >= 0 and options[selected_index + 1] or translate_combo_text(selected)
@@ -1168,8 +1180,13 @@ local function apply_combos()
   reading_internal = true
   local ok, res = pcall(apply_combos_inner)
   reading_internal = false
-  -- Switched off: this pass gave back the original options; there is nothing left to remember.
-  if not CONFIG.translate_combos then combo_state = {} end
+  -- Switched off: a list that got its own options back is forgotten.  One the player has open still
+  -- shows the translation: it stays, and the next pass tries again.
+  if not CONFIG.translate_combos then
+    for key, state in pairs(combo_state) do
+      if same_list(state.shown, state.originals) then combo_state[key] = nil end
+    end
+  end
   if not ok then error(res, 0) end
   return res
 end
@@ -1663,7 +1680,10 @@ function M.init(c)
   CONFIG.requests_path = CONFIG.image_dir .. "/requests.txt"
   CONFIG.cache_path = CONFIG.image_dir .. "/cache.lua"
   CONFIG.combo_path = CONFIG.image_dir .. "/combo.lua"
-  ensure_dirs()
+  -- No folder is made here, and nothing in this mod may start a program (os.execute, io.popen): in a
+  -- game that opens a console window, which takes the front while the game loads, and Unreal can then
+  -- stay "inactive" for good: every button lights up and none of them works. UETranslator makes
+  -- images\, dump\ and dst\ when the images are turned on, and Unreal's own export makes a missing folder.
   log("[img] images module loaded (dir=%s)", CONFIG.image_dir)
   install_combo_hooks()
 

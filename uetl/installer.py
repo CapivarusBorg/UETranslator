@@ -1092,12 +1092,12 @@ def install_mod(exe: str, mod_source: str, dry_run: bool = False, engine: str | 
                 changed.append(f"MajorVersion={major}")
             if set_ini_value(ini, "EngineVersionOverride", "MinorVersion", str(minor)):
                 changed.append(f"MinorVersion={minor}")
-        # The console is turned off once, on the first install: a player who turned it on
-        # afterwards keeps it on (C9).
-        if first_install and set_ini_value(ini, "General", "GuiConsoleEnabled", "0"):
-            changed.append("GuiConsoleEnabled=0")
-        if first_install and set_ini_value(ini, "General", "GuiConsoleVisible", "0"):
-            changed.append("GuiConsoleVisible=0")
+        # The consoles are turned off once, on the first install: a player who turned one on
+        # afterwards keeps it on (C9). Their windows open with the game and take the front from it,
+        # which can leave its buttons dead (see game_window). UE4SS reads the three from [Debug].
+        for key in ("ConsoleEnabled", "GuiConsoleEnabled", "GuiConsoleVisible"):
+            if first_install and set_ini_value(ini, "Debug", key, "0"):
+                changed.append(f"{key}=0")
         log(msg("log_install_settings_changed", file=profiles.UE4SS_SETTINGS, changes=", ".join(changed)) if changed
             else msg("log_install_settings_ok", file=profiles.UE4SS_SETTINGS))
     else:

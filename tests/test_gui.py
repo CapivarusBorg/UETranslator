@@ -2545,6 +2545,67 @@ def check_ai_setup_test() -> None:
     check([items[0]["source"] for items in asked] == ["ゲームを開始する", "セーブしますか？", "とても長い文章がここに入ります。"],
           "collected texts: the three shortest with more than 6 characters", str(asked))
 
+    # The screen does not wait for a test: one left behind stops at its next line, and the new one only
+    # measures after that (two models sharing the card would change the numbers).
+    order: list[str] = []
+    first_line, go_on = threading.Event(), threading.Event()
+
+    class SlowAi(FakeAi):
+        def __init__(self, name):
+            self.name = name
+
+        def translate_batch(self, items):
+            order.append(self.name)
+            if self.name == "old" and not go_on.is_set():
+                first_line.set()
+                go_on.wait(10)
+            return super().translate_batch(items)
+
+    api._make_translator = lambda cfg, slug, bulk=False: SlowAi(cfg["api"]["model"])
+    answers: dict[str, dict] = {}
+
+    def run_test(name):
+        answers[name] = api.ai_setup_test(name, "mygame")
+
+    old = threading.Thread(target=run_test, args=("old",), daemon=True)
+    old.start()
+    first_line.wait(10)
+    new = threading.Thread(target=run_test, args=("new",), daemon=True)
+    new.start()
+    _wait_until(lambda: api._ai_test_run >= 4)  # two tests above, "old" and "new"
+    _wait_until(lambda: len(order) > 1, 0.2)  # (the new one must not get in)
+    waited = list(order)
+    go_on.set()
+    old.join(10)
+    new.join(10)
+    check(waited == ["old"] and order == ["old", "new", "new", "new"],
+          "a newer test waits for the line of the one left behind, which stops there", str((waited, order)))
+    check(answers.get("old") == {"ok": False, "replaced": True} and (answers.get("new") or {}).get("ok") is True,
+          "the one left behind gives no measure; the newer one does", str(answers))
+
+    # Back, the last button or the ✕ in the middle of a test: the screen says which one it left, and that
+    # one stops at its next line. The word can come first (each call has its own thread) or late.
+    class CountingAi(FakeAi):
+        def translate_batch(self, items):
+            order.append("line")
+            if len(order) == 1 and leave_at_first:
+                api.ai_setup_test_stop("t1")
+            return super().translate_batch(items)
+
+    api._make_translator = lambda cfg, slug, bulk=False: CountingAi()
+    order.clear()
+    leave_at_first = True
+    left = api.ai_setup_test("m", "mygame", "t1")
+    check(left == {"ok": False, "replaced": True} and order == ["line"], "a test the screen left stops at its next line",
+          str((left, order)))
+    order.clear()
+    leave_at_first = False
+    early = api.ai_setup_test("m", "mygame", "t1")  # "t1" was left before this call got to run
+    check(early == {"ok": False, "replaced": True} and order == [], "...even when the word got here first", str((early, order)))
+    after = api.ai_setup_test("m", "mygame", "t2")
+    check(after.get("ok") is True and order == ["line"] * 3, "...and the next test runs whole", str((after, order)))
+    api._make_translator = make
+
     api._translator_problem = lambda tr: "Ollama is not running - start it and try again"
     down = api.ai_setup_test("tiny", "mygame")
     check(down.get("ok") is False and "not running" in str(down.get("error")), "Ollama down: an error", str(down))
@@ -2916,7 +2977,7 @@ def check_frontend_home() -> None:
           "F7: the overview does not say 'ready' for a model that is not installed")
     # Easy mode 3.3: the check opens the AI setup, which selects the model of the settings and offers its download
     check("aiNotReadyActions()" in _js_source(app_js, "translatorCheck")
-          and "backend === 'ollama'" in _js_source(app_js, "aiSetupFirstChoice"),
+          and "return current ||" in _js_source(app_js, "aiSetupFirstChoice"),
           "F7: the overview check leads to a real download (the AI setup, with the model of the settings)")
     pick = _js_source(app_js, "pickModel")
     check("window.confirm" not in pick and "Download it now?" not in app_js,
@@ -3214,7 +3275,8 @@ def check_log_lines() -> None:
     # what the play process prints goes to uetl-play.log, which the Overview shows (image_translate.main
     # and the other commands of the terminal are not the play process)
     play_modules = {"bridge.py", "image_worker.py", "ai.py", "google_web.py", "opus_mt.py", "translator_base.py",
-                    "play_state.py", "profiles.py", "ocr.py", "image_pipeline.py", "single_instance.py"}
+                    "play_state.py", "profiles.py", "ocr.py", "image_pipeline.py", "single_instance.py",
+                    "game_window.py"}
     fixed = []
     for folder in ("uetl", os.path.join("uetl", "gui"), os.path.join("uetl", "gui", "api")):
         for name in sorted(os.listdir(os.path.join(ROOT, folder))):
@@ -4417,8 +4479,14 @@ def check_dev_server() -> None:
         check(len(fake.calls) == 2, "a refused POST never calls dispatch")
 
         # routes and methods
-        status, _body, _h = request("POST", "/elsewhere", "{}", {header: token, "Origin": origin})
-        check(status == 404, "a POST outside /api/ is still a 404", str(status))
+        lost = 0
+        for _ in range(100):  # its body has to be read too, or Windows resets the socket now and then
+            try:
+                status, _body, _h = request("POST", "/elsewhere", "{}", {header: token, "Origin": origin})
+                lost += 0 if status == 404 else 1
+            except OSError:
+                lost += 1
+        check(lost == 0, "a POST outside /api/ is still a 404, every time", f"lost {lost} of 100")
         status, _body, _h = request("OPTIONS", "/api/list_games", None,
                                     {"Origin": "http://evil.example", "Access-Control-Request-Method": "POST",
                                      "Access-Control-Request-Headers": header.lower()})
@@ -4535,6 +4603,11 @@ def check_game_closes_stops_bridge() -> None:
         check(r.get("ok") is True, "bridge starts with the game closed", str(r))
         after_polls(4)
         check(api.bridge_running, "a bridge started before the game was opened keeps waiting for it")
+
+        def window_watch():
+            return [t for t in threading.enumerate() if t.name == "uetl-bridge-window"]
+
+        check(len(window_watch()) == 1, "it also keeps the window of the game taking clicks", str(window_watch()))
         state["processes"] = [ProcessInfo(5, "MyGame-Win64-Shipping.exe")]
         after_polls(4)
         check(api.bridge_running, "it keeps running while the game is open")
@@ -4545,6 +4618,7 @@ def check_game_closes_stops_bridge() -> None:
         state["processes"] = []
         check(_wait_until(lambda: not api.bridge_running, 5), "the bridge stops by itself when the game closes")
         check(any("the game was closed" in line for line in api._logs), "the log says why", str(list(api._logs)))
+        check(_wait_until(lambda: not window_watch(), 5), "...and the watch over its window ends with it")
         r = api.bridge_start("mygame", collect_only=True)
         check(r.get("ok") is True, "and it can be started again", str(r))
         api.bridge_stop()
@@ -6596,6 +6670,7 @@ def main() -> int:
     from types import SimpleNamespace  # noqa: PLC0415
     from uetl import bridge as bridge_for_cli  # noqa: PLC0415
     from uetl import cli, play_state as cli_play_state, processes as cli_processes  # noqa: PLC0415
+    from uetl import single_instance as cli_single_instance  # noqa: PLC0415
 
     original_cli_path = cli.CONFIG_PATH
     original_cli_thread = cli.threading.Thread
@@ -6603,10 +6678,13 @@ def main() -> int:
     cli_play_marker = paths.play_status_path(os.getpid(), cfg_path)
     observed_play_state = {}
 
+    play_threads: dict[str, tuple] = {}
+
     class _NoopThread:
         def __init__(self, target, daemon=False, args=(), kwargs=None):
             self.target = target
             self.daemon = daemon
+            play_threads[target.__name__] = args
 
         def start(self):
             pass
@@ -6638,6 +6716,9 @@ def main() -> int:
         code = cli.cmd_play(SimpleNamespace(game="sakura", store=None, no_ai=True, no_ui=True), cli_cfg)
         after_use = config.load(cfg_path)
         check(code == 0, "CLI play ends without error", str(code))
+        watched = play_threads.get("keep_clickable") or ("", None)
+        check(watched[0] == cli_cfg["games"]["sakura"]["game_exe"] and watched[1] is not None and watched[1].is_set(),
+              "play keeps the window of its game taking clicks, until the game ends", str(watched))
         check(
             after_use["current"] == "sakura"
             and after_use["games"]["sakura"]["last_used"] >= before_use,
@@ -6653,6 +6734,27 @@ def main() -> int:
             str(observed_play_state),
         )
         check(not os.path.exists(cli_play_marker), "CLI Play removes its state when the game exits")
+
+        # The interface opens first (a window that shows up later takes the front from the game that loads)
+        # and already finds the game as the current one.
+        opened: list[str] = []
+
+        def recording_ui(log=print, wait=0.0):
+            opened.append(f"interface on {config.load(cfg_path)['current']}, waited for: {wait > 0}")
+            return True
+
+        def recording_popen(*_args, **_kwargs):
+            opened.append("game")
+            return _FinishedGame()
+
+        with config.edit(cfg_path) as another:
+            another["current"] = "outroprojeto"
+        _play_subprocess.Popen, quiet_popen = recording_popen, _play_subprocess.Popen
+        with patch.object(cli_single_instance, "open_ui", recording_ui):
+            code = cli.cmd_play(SimpleNamespace(game="sakura", store=None, no_ai=True, no_ui=False), cli_cfg)
+        _play_subprocess.Popen = quiet_popen
+        check(code == 0 and opened == ["interface on sakura, waited for: True", "game"],
+              "play opens the interface on the game, and then the game", str(opened))
 
         # N20: the process play started ends at once (a launcher): play follows the real game
         cli.QUICK_EXIT_SECONDS = original_quick_exit

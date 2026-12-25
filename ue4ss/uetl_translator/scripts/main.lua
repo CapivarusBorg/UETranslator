@@ -353,9 +353,10 @@ local function make_ftext(s)
   return unwrap(r)
 end
 
--- field: { prop = "Text", setter = "SetText" } (default) or the HintText pair.
-local TEXT_FIELD = { prop = "Text", setter = "SetText" }
-local HINT_FIELD = { prop = "HintText", setter = "SetHintText" }
+-- field: the property of the text, the function that writes it and the delegate where a binding of that
+-- text sits (a class without this delegate has no binding).
+local TEXT_FIELD = { prop = "Text", setter = "SetText", delegate = "TextDelegate" }
+local HINT_FIELD = { prop = "HintText", setter = "SetHintText", delegate = "HintTextDelegate" }
 
 local function write_widget_text(w, en, field)
   field = field or TEXT_FIELD
@@ -840,6 +841,40 @@ end
 
 -- --------------------------------------------- sweep (editor text)
 
+-- The binding of a text: the object and the name of the function Slate asks for it on every frame.
+-- nil without one.
+local function binding_of(w, field)
+  local ok, d = pcall(function() return w:GetPropertyValue(field.delegate) end)
+  if not ok or d == nil then return nil end
+  local okf, fname = pcall(function() return d.FunctionName:ToString() end)
+  if not okf or type(fname) ~= "string" or fname == "" or fname == "None" then return nil end
+  -- GetClass() on a NULL Object reads address 0x10 and crashes UE4SS (pcall does not catch it):
+  -- a TextBlock without a binding carries the delegate with a null Object. Always IsValid first.
+  local okv, valid = pcall(function() return d.Object:IsValid() end)
+  if not okv or valid ~= true then return nil end
+  return d.Object, fname
+end
+
+-- "Class /Script/Game.Foo" + "GetHp" -> "/Script/Game.Foo:GetHp" (the class type is not part of the
+-- path). A function the object's class got from a parent is under the parent's name, and RegisterHook
+-- finds it only there: the class is followed upwards until one has it.
+local function function_path(object, fname)
+  local first = nil
+  local ok, cls = pcall(function() return object:GetClass() end)
+  for _ = 1, 50 do
+    if not ok or not cls then break end
+    local okn, full = pcall(function() return cls:IsValid() and cls:GetFullName() or nil end)
+    if not okn or type(full) ~= "string" then break end
+    local path = (full:match("^%S+%s+(%S+)$") or full) .. ":" .. fname
+    first = first or path
+    local okf, found = pcall(function() return StaticFindObject(path):IsValid() end)
+    if okf and found == true then return path end
+    local class = cls
+    ok, cls = pcall(function() return class:GetSuperStruct() end)
+  end
+  return first
+end
+
 local function handle_field(w, field)
   local ok, v = pcall(function() return w:GetPropertyValue(field.prop) end)
   if not ok or v == nil then
@@ -858,7 +893,7 @@ local function handle_field(w, field)
   local entry = shown_original[wid]
   if entry and entry.shown == src then
     local fresh = lookup(entry.original)
-    if fresh and fresh ~= src then
+    if fresh and fresh ~= src and not binding_of(w, field) then
       applying = true
       local wrote, err = write_widget_text(w, fresh, field)
       applying = false
@@ -873,6 +908,9 @@ local function handle_field(w, field)
     return
   end
   if not is_source_text(src) or #src > CONFIG.max_len then return end
+  -- With a binding this is a leftover of the editor that nobody sees: nothing to translate. Writing it
+  -- would also undo the binding for good, and the value on screen (a counter, a price) would stop changing.
+  if binding_of(w, field) then return end
   local en = lookup(src)
   if not en then
     offer(wid, src, w, field)
@@ -903,8 +941,8 @@ end
 -- What the sweep reads in each class. Editable text box: the hint always; the text only
 -- when the widget is read-only (the rest is the player's, see is_read_only).
 local SWEEP = {
-  { cls = "TextBlock", fields = { TEXT_FIELD }, binding = "TextDelegate" },
-  { cls = "RichTextBlock", fields = { TEXT_FIELD }, binding = "TextDelegate" },
+  { cls = "TextBlock", fields = { TEXT_FIELD } },
+  { cls = "RichTextBlock", fields = { TEXT_FIELD } },
   { cls = "EditableTextBox", fields = { HINT_FIELD }, read_only_text = true },
   { cls = "EditableText", fields = { HINT_FIELD }, read_only_text = true },
   { cls = "MultiLineEditableTextBox", fields = { HINT_FIELD }, read_only_text = true },
@@ -946,30 +984,14 @@ local function make_bound_post(path)
   end
 end
 
--- "Class /Script/Game.Foo" + "GetHp" -> "/Script/Game.Foo:GetHp" (the class type
--- is not part of the path). nil if the widget has no binding.
-local function delegate_target(w, prop)
-  local ok, d = pcall(function() return w:GetPropertyValue(prop) end)
-  if not ok or d == nil then return nil end
-  local okf, fname = pcall(function() return d.FunctionName:ToString() end)
-  if not okf or type(fname) ~= "string" or fname == "" or fname == "None" then return nil end
-  -- GetClass() on a NULL Object reads address 0x10 and crashes UE4SS (pcall does not catch it):
-  -- a TextBlock without a binding carries the delegate with a null Object. Always IsValid first.
-  local okv, valid = pcall(function() return d.Object:IsValid() end)
-  if not okv or valid ~= true then return nil end
-  local okc, cls = pcall(function() return d.Object:GetClass():GetFullName() end)
-  if not okc or type(cls) ~= "string" then return nil end
-  local class_path = cls:match("^%S+%s+(%S+)$") or cls
-  return class_path .. ":" .. fname
-end
-
-local function hook_binding(w, prop)
-  local id = widget_id(w) .. "|" .. prop
+local function hook_binding(w, field)
+  local id = widget_id(w) .. "|" .. field.delegate
   if delegate_seen[id] then return end
   if delegate_seen_n >= DELEGATE_SEEN_MAX then delegate_seen, delegate_seen_n = {}, 0 end
   delegate_seen[id] = true
   delegate_seen_n = delegate_seen_n + 1
-  local path = delegate_target(w, prop)
+  local object, fname = binding_of(w, field)
+  local path = object and function_path(object, fname)
   if not path or bound_hooked[path] then return end
   bound_hooked[path] = true
   local function register()
@@ -990,17 +1012,21 @@ local function hook_binding(w, prop)
   if ExecuteInGameThread then ExecuteInGameThread(register) else register() end
 end
 
+local function sweep_field(w, field)
+  handle_field(w, field)
+  hook_binding(w, field)
+end
+
 local function handle_object(w, spec)
   if applying then return end
   if not w or not w:IsValid() then return end
   stat_swept = stat_swept + 1
-  for _, field in ipairs(spec.fields) do handle_field(w, field) end
-  if spec.read_only_text and is_read_only(w) then handle_field(w, TEXT_FIELD) end
-  if spec.binding then hook_binding(w, spec.binding) end
+  for _, field in ipairs(spec.fields) do sweep_field(w, field) end
+  if spec.read_only_text and is_read_only(w) then sweep_field(w, TEXT_FIELD) end
   -- Binding text: the mod swaps the function's return (not the widget), so the fallback
   -- font looks at the text Slate shows (GetText returns the already-translated value).
-  if FONT_FALLBACK and spec.binding and not font_swapped[widget_id(w)]
-      and delegate_target(w, spec.binding) then
+  if FONT_FALLBACK and not spec.read_only_text and not font_swapped[widget_id(w)]
+      and binding_of(w, TEXT_FIELD) then
     local okt, shown = pcall(function() return to_string(w:GetText()) end)
     if okt and shown then font_fallback_for(w, shown) end
   end

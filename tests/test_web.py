@@ -907,13 +907,15 @@ def check_e2_ai_setup_step() -> None:
     step({ running: true, installed: true }, Object.assign({ step: 'test', model: 'el:1:latest' }, has)),
     step({ running: true, installed: true }, Object.assign({ step: 'test', model: 'li:1' }, has)),
     step({ running: false, installed: true }, Object.assign({ step: 'test', model: 'el:1' }, has)),
+    step({ running: false, installed: true }, Object.assign({ step: 'test', model: 'el:1', testing: true }, has)),
     step(null, null),
   ];
 """)
     if out is None:
         return
-    check(out["steps"] == ["install", "start", "model", "model", "test", "model", "start", "install"],
-          "install / start / model / test, in order; test only with the model installed", str(out))
+    check(out["steps"] == ["install", "start", "model", "model", "test", "model", "start", "test", "install"],
+          "install / start / model / test, in order; test only with the model installed (one failed reading does not end it)",
+          str(out))
 
 
 def check_e3_ai_setup_walks_by_itself() -> None:
@@ -947,9 +949,11 @@ def check_e3_ai_setup_walks_by_itself() -> None:
   page.ctx.aiSetupPick('li:1');
   out.nextOffLight = page.el('ai-next').disabled;
   out.noteLight = page.el('ai-note').innerHTML;
+  out.testOffLight = page.el('ai-alt').classList.contains('hidden');
   page.ctx.aiSetupPick('el:1');
   page.api.on('ai_setup_test', (model, slug) => result({ model }));
-  page.ctx.aiSetupNext();
+  out.testLabel = page.el('ai-alt').textContent;
+  page.ctx.aiSetupAlt();
   await page.flush(); await page.flush();
   out.fourth = page.run('STATE.aiSetup.step');
   out.testArgs = (page.calls.find((c) => c[0] === 'ai_setup_test') || []).slice(1);
@@ -972,14 +976,15 @@ def check_e3_ai_setup_walks_by_itself() -> None:
           "installed: the step moves to start by itself and says it is starting", str(out))
     check(out["third"] == "model" and out["starts"] == 1, "running: the model step; Ollama was started once", str(out))
     check(out["selected"] == "el:1" and "recommended for your card" in (out["tiers"] or ""),
-          "the recommended tier comes selected", str(out))
+          "nothing chosen before: the first tier comes selected", str(out))
     check("qwen3:8b" in (out["own"] or "") and "el:1" not in (out["own"] or "")
           and out["ownTitle"] == "Already in your Ollama (1)" and out["ownOpen"] is True,
           "'Already in your Ollama' lists only models that are not a tier (open with a few)", str(out))
     check(out["nextOff"] is False and out["nextOffLight"] is True and "Download Light (3.4 GB)" in (out["noteLight"] or ""),
-          "Next needs an installed model; a tier not downloaded offers its download", str(out))
-    check(out["fourth"] == "test" and out["testArgs"] and out["testArgs"][0] == "el:1",
-          "Next runs the test with the chosen model", str(out))
+          "the main button needs an installed model; a tier not downloaded offers its download", str(out))
+    check(out["testOffLight"] is True and out["testLabel"] == "Test this model" and out["fourth"] == "test"
+          and out["testArgs"] and out["testArgs"][0] == "el:1",
+          "Test this model (only for an installed one) runs the test with the chosen model", str(out))
     check("Ran on the video card" in (out["result"] or "") and "0.4 s per line" in (out["result"] or "")
           and "Fast enough" in (out["result"] or ""), "the result: where it ran, seconds per line, verdict", str(out))
     check(out["nextText"] == "Use the AI to translate" and out["altHidden"] is True,
@@ -1002,7 +1007,7 @@ def check_e4_ai_setup_close_and_verdicts() -> None:
   const atTest = async (answer) => {
     await page.ctx.openAiSetup('ai');
     page.api.on('ai_setup_test', () => answer);
-    page.ctx.aiSetupNext();
+    page.ctx.aiSetupAlt();
     await page.flush(); await page.flush();
     return { next: page.el('ai-next').textContent, alt: page.el('ai-alt').textContent,
       altHidden: page.el('ai-alt').classList.contains('hidden'), html: page.el('ai-test-result').innerHTML };
@@ -1063,6 +1068,281 @@ def check_e4_ai_setup_close_and_verdicts() -> None:
           "Try the AI anyway shows the list, still with nothing selected", str(after))
     check(out["ptTitle"] == "Já no seu Ollama (1)" and out["ptKeep"] == "Continuar com o Google Tradutor",
           "the setup is drawn again in the window language", str(out))
+
+
+def check_e23_the_model_test_is_a_choice() -> None:
+    print("== E23. AI setup: testing the model is a choice; the last button never waits for it ==")
+    out = js("e23_ai_setup_no_forced_test", AI_SETUP + """
+  aiFakes();
+  page.el('api-backend').value = 'google';
+  page.api.on('set_settings', () => ({ ok: true }));
+  page.api.on('get_settings', () => ({ ok: true, backend: 'google', model: '' }));
+  const calls = (name) => page.calls.filter((c) => c[0] === name).map((c) => c[1]);
+  const foot = () => ['ai-back', 'ai-alt', 'ai-next'].map((id) => {
+    const b = page.el(id);
+    return b.classList.contains('hidden') ? '' : (b.textContent || id) + (b.disabled ? ' (off)' : '');
+  });
+  const settle = async () => { await page.flush(); await page.flush(); await page.flush(); };
+  // a test that answers only when told to
+  const pending = [];
+  page.api.on('ai_setup_test', (model) => new Promise((resolve) => pending.push((extra) => resolve(result(Object.assign({ model }, extra))))));
+
+  // 1. an installed model: the last button is there at once and saves; no test ran
+  await page.ctx.openAiSetup('home');
+  out.model = foot();
+  page.ctx.aiSetupNext();
+  await settle();
+  out.direct = { saved: calls('set_settings'), tests: calls('ai_setup_test').length, closed: page.run('STATE.aiSetup === null') };
+
+  // 2. a model to download: the last button turns on when it is there, still with no test
+  page.calls.length = 0;
+  await page.ctx.openAiSetup('home');
+  page.ctx.aiSetupPick('li:1');
+  out.missing = foot();
+  page.api.on('ollama_pull', () => ({ ok: true }));
+  page.api.on('ollama_pull_state', () => ({ ok: true, running: true, model: 'li:1', completed: 1, total: 2 }));
+  await page.ctx.aiSetupPull();
+  await page.ctx.aiSetupTick();
+  out.downloading = foot();
+  page.api.on('ollama_pull_state', () => ({ ok: true, running: false, status: 'done' }));
+  page.api.on('list_models', () => ({ ok: true, count: 4, models: MODELS.concat([{ name: 'li:1', tier: 'light', fit: 'try', size_gb: 3.1 }]) }));
+  await page.ctx.aiSetupTick();
+  out.downloaded = foot();
+  out.downloadedModel = page.run('STATE.aiSetup.model');
+  out.downloadTests = calls('ai_setup_test').length;
+
+  // 3. while a test runs, the last button and Back work
+  page.ctx.aiSetupAlt();
+  await settle();
+  out.testing = foot();
+  page.ctx.aiSetupNext();
+  await settle();
+  out.during = { saved: calls('set_settings'), closed: page.run('STATE.aiSetup === null') };
+  pending.shift()({ verdict: 'too_slow' });  // its answer comes when the window is gone
+  await settle();
+  out.lateAfterClose = page.run('STATE.aiSetup === null');
+
+  // 4. Back leaves the test; its late answer is not shown as the one of the next test
+  page.calls.length = 0;
+  await page.ctx.openAiSetup('home');
+  page.ctx.aiSetupPick('qwen3:8b');
+  page.ctx.aiSetupAlt();
+  await settle();
+  page.ctx.aiSetupBack();
+  await settle();
+  out.back = [page.run('STATE.aiSetup.step'), foot()];
+  page.ctx.aiSetupPick('el:1');
+  page.ctx.aiSetupAlt();
+  await settle();
+  pending.shift()({ verdict: 'too_slow' });  // qwen3:8b, left behind
+  await settle();
+  out.stale = [page.run('STATE.aiSetup.test'), page.run('STATE.aiSetup.testing')];
+  pending.shift()({});  // el:1
+  await settle();
+  out.fresh = [page.run('STATE.aiSetup.test.model'), foot()];
+  page.ctx.closeAiSetup();
+
+  // 5. a test that fails does not close the door
+  page.calls.length = 0;
+  page.api.on('ai_setup_test', () => ({ ok: false, error: 'boom' }));
+  await page.ctx.openAiSetup('home');
+  page.ctx.aiSetupPick('el:1');
+  page.ctx.aiSetupAlt();
+  await settle();
+  out.failed = [foot(), page.el('ai-test-result').innerHTML.includes('boom')];
+  page.ctx.aiSetupAlt();
+  await settle();
+  out.failedSaved = calls('set_settings');
+""")
+    if out is None:
+        return
+    save = [{"backend": "ollama", "model": "el:1"}]
+    check(out["model"] == ["", "Test this model", "Use the AI to translate"],
+          "the model step ends the setup: the last button is there, the test is beside it", str(out["model"]))
+    check(out["direct"] == {"saved": save, "tests": 0, "closed": True},
+          "the last button saves and closes with no test", str(out["direct"]))
+    check(out["missing"] == ["", "", "Use the AI to translate (off)"] and out["downloading"] == out["missing"],
+          "a model that is not here yet: the last button waits for the download", str([out["missing"], out["downloading"]]))
+    check(out["downloaded"] == ["", "Test this model", "Use the AI to translate"] and out["downloadedModel"] == "li:1"
+          and out["downloadTests"] == 0, "...and turns on when it ends, with no test", str(out))
+    check(out["testing"] == ["ai-back", "", "Use the AI to translate"], "while a test runs, Back and the last button work",
+          str(out["testing"]))
+    check(out["during"] == {"saved": [{"backend": "ollama", "model": "li:1"}], "closed": True} and out["lateAfterClose"],
+          "the last button saves in the middle of a test, whose answer is then ignored", str(out["during"]))
+    check(out["back"] == ["model", ["", "Test this model", "Use the AI to translate"]], "Back leaves a test without waiting",
+          str(out["back"]))
+    check(out["stale"] == [None, True] and out["fresh"][0] == "el:1", "the answer of a test left behind is not shown",
+          str([out["stale"], out["fresh"]]))
+    check(out["failed"] == [["ai-back", "Use the AI anyway", "Keep Google Translate"], True] and out["failedSaved"] == save,
+          "a test that fails: its error, and the AI can still be used", str([out["failed"], out["failedSaved"]]))
+    steps = re.search(r'<ol class="steps rt-steps ai-steps".*?</ol>', read("index.html"), re.S)
+    check(steps is not None and re.findall(r'data-step="(\w+)"', steps.group(0)) == ["install", "start", "model"],
+          "the steps on the screen end at the model", steps.group(0) if steps else "")
+
+
+def check_e24_ai_setup_reads_an_empty_list_again() -> None:
+    print("== E24. AI setup: just after Ollama opens its list can come back empty; it is read again ==")
+    out = js("e24_ai_setup_empty_list", AI_SETUP + """
+  aiFakes();
+  let ready = false;
+  page.api.on('model_tiers', () => tiersAnswer({ current_model: 'qwen3:8b', tiers: TIERS.map((tier) => Object.assign({}, tier, { installed: ready && tier.installed })) }));
+  page.api.on('list_models', () => (ready ? { ok: true, count: MODELS.length, models: MODELS } : { ok: true, count: 0, models: [] }));
+  const reads = () => page.calls.filter((c) => c[0] === 'list_models').length;
+  await page.ctx.openAiSetup('home');
+  out.first = [page.run('STATE.aiSetup.model'), page.el('ai-next').disabled];
+  ready = true;
+  await page.ctx.aiSetupTick();
+  out.second = [page.run('STATE.aiSetup.model'), page.el('ai-next').disabled];
+  const settled = reads();
+  await page.ctx.aiSetupTick();
+  out.quiet = reads() - settled;
+  page.ctx.closeAiSetup();
+
+  // an Ollama with no model at all: a few more readings, and a choice of the user stays
+  ready = false;
+  page.calls.length = 0;
+  await page.ctx.openAiSetup('home');
+  page.ctx.aiSetupPick('li:1');
+  for (let i = 0; i < 9; i += 1) await page.ctx.aiSetupTick();
+  out.empty = [reads(), page.run('STATE.aiSetup.model')];
+""")
+    if out is None:
+        return
+    check(out["first"] == ["qwen3:8b", True] and out["second"] == ["qwen3:8b", False],
+          "the chosen model stays selected, and can be used once it shows up", str(out))
+    check(out["quiet"] == 0, "with models in the list it is not read at every poll", str(out))
+    check(out["empty"] == [6, "li:1"], "with none it stops after a few readings, and the picked model stays", str(out))
+
+
+def check_e25_ai_setup_never_holds_the_player() -> None:
+    print("== E25. AI setup: no dead end, and what is saved is what the screen says ==")
+    out = js("e25_ai_setup_no_dead_end", AI_SETUP + """
+  aiFakes();
+  let up = true;
+  let starts = 0;
+  page.api.on('ollama_status', () => ({ ok: true, running: up, installed: true, version: '0.12' }));
+  page.api.on('ollama_start', () => { starts += 1; up = true; return { ok: true, already: true }; });
+  page.el('api-backend').value = 'google';
+  page.api.on('set_settings', () => ({ ok: true }));
+  page.api.on('get_settings', () => ({ ok: true, backend: 'google', model: '' }));
+  page.api.on('ai_setup_test_stop', () => ({ ok: true }));
+  const calls = (name) => page.calls.filter((c) => c[0] === name).map((c) => c.slice(1));
+  const step = () => page.run('STATE.aiSetup && STATE.aiSetup.step');
+  const picked = () => page.run('STATE.aiSetup.model');
+  const settle = async () => { for (let i = 0; i < 5; i += 1) await page.flush(); };
+  const nextOff = () => page.el('ai-next').disabled || page.el('ai-next').classList.contains('hidden');
+
+  // 1. a click on another model while the last button is saving
+  let saved;
+  page.api.on('set_settings', () => new Promise((resolve) => { saved = () => resolve({ ok: true }); }));
+  await page.ctx.openAiSetup('home');
+  page.ctx.aiSetupNext();
+  await settle();
+  page.ctx.aiSetupPick('qwen3:8b');
+  page.document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+  out.whileSaving = [picked(), step()];
+  saved();
+  await settle();
+  out.saved = [calls('set_settings')[0][0].model, page.toasts[page.toasts.length - 1].message, step()];
+  page.api.on('set_settings', () => ({ ok: true }));
+
+  // 2. another model is downloading: one that is here can be picked and used at once
+  page.calls.length = 0;
+  page.api.on('ollama_pull_state', () => ({ ok: true, running: true, model: 'li:1', completed: 1, total: 2 }));
+  await page.ctx.openAiSetup('home');
+  out.keepsInstalled = [picked(), nextOff()];
+  page.ctx.aiSetupPick('li:1');
+  out.downloading = nextOff();
+  page.ctx.aiSetupPick('qwen3:8b');
+  out.other = [picked(), nextOff()];
+  page.ctx.aiSetupNext();
+  await settle();
+  out.used = calls('set_settings').map((c) => c[0].model);
+
+  // 3. opened again with nothing installed: the model on its way is the one selected
+  page.api.on('list_models', () => ({ ok: true, count: 0, models: [] }));
+  page.api.on('model_tiers', () => tiersAnswer({ tiers: TIERS.map((tier) => Object.assign({}, tier, { installed: false })) }));
+  await page.ctx.openAiSetup('home');
+  out.onItsWay = [picked(), nextOff()];
+  page.ctx.closeAiSetup();
+  aiFakes();
+  page.api.on('ollama_status', () => ({ ok: true, running: up, installed: true, version: '0.12' }));
+
+  // 4. a test that is left says so to the app, by its id; one failed reading does not end it
+  page.calls.length = 0;
+  page.api.on('ai_setup_test', () => new Promise(() => {}));
+  await page.ctx.openAiSetup('home');
+  page.ctx.aiSetupAlt();
+  await settle();
+  up = false;
+  await page.ctx.aiSetupTick();
+  out.oneReading = step();
+  up = true;
+  page.ctx.aiSetupBack();
+  await settle();
+  page.ctx.aiSetupAlt();
+  await settle();
+  page.ctx.closeAiSetup();
+  out.testIds = calls('ai_setup_test').map((c) => c[2]);
+  out.stopIds = calls('ai_setup_test_stop').map((c) => c[0]);
+
+  // 5. Ollama started here once and then closed: the error with "Try again", not a wait for ever
+  up = false;
+  starts = 0;
+  await page.ctx.openAiSetup('home');
+  await settle();
+  out.started = [step(), starts];
+  up = false;
+  await page.ctx.aiSetupTick();
+  await page.ctx.aiSetupTick();
+  out.gone = [step(), starts, page.el('ai-start-error').classList.contains('hidden'), page.el('ai-start-error-text').textContent,
+    page.el('ai-start-msg').textContent];
+  page.ctx.aiSetupStartAgain();
+  await settle();
+  out.back = [step(), starts];
+
+  // 6. a reading that changes nothing writes nothing (the focus and a click would be lost)
+  page.ctx.aiSetupPick('li:1');
+  const writes = () => ['ai-tiers', 'ai-own-list', 'ai-note'].map((id) => page.el(id).writes.innerHTML);
+  const before = writes();
+  await page.ctx.aiSetupTick();
+  await page.ctx.aiSetupTick();
+  out.rewritten = writes().map((n, i) => n - before[i]);
+  out.note = page.el('ai-note').innerHTML.includes('aiSetupPull()');
+  const held = page.document.createElement('button');
+  const again = page.document.createElement('button');
+  held.dataset.model = again.dataset.model = 'el:1';
+  page.el('ai-tiers').contains = (el) => el === held;
+  page.lists['#ai-tiers [data-model]'] = [again];
+  held.focus();
+  page.ctx.aiSetupPick('el:1');  // the list is written again: the keyboard stays on the same model
+  out.focus = page.document.activeElement === again;
+
+  // 7. Escape closes it, unless the key was for something on top
+  page.document.dispatchEvent({ type: 'keydown', key: 'Escape', defaultPrevented: true, preventDefault() {} });
+  out.escapeOther = step();
+  page.document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+  out.escape = step();
+""")
+    if out is None:
+        return
+    check(out["whileSaving"] == ["el:1", "model"] and out["saved"][0] == "el:1" and "(el:1)" in out["saved"][1]
+          and out["saved"][2] is None, "while it saves, the list and Escape wait: the message names the saved model",
+          str([out["whileSaving"], out["saved"]]))
+    check(out["keepsInstalled"] == ["el:1", False] and out["downloading"] is True and out["other"] == ["qwen3:8b", False]
+          and out["used"] == ["qwen3:8b"], "the download of another model does not hold the ones already here",
+          str([out[k] for k in ("keepsInstalled", "downloading", "other", "used")]))
+    check(out["onItsWay"] == ["li:1", True], "opened again during a download: that model is the selected one", str(out["onItsWay"]))
+    check(out["oneReading"] == "test", "one failed reading of Ollama does not end a test", str(out["oneReading"]))
+    check(len(out["testIds"]) == 2 and len(set(out["testIds"])) == 2 and out["stopIds"] == out["testIds"],
+          "Back and the X tell the app which test was left", str([out["testIds"], out["stopIds"]]))
+    check(out["started"] == ["model", 1] and out["gone"][:3] == ["start", 1, False] and out["gone"][3] and out["gone"][4] == "",
+          "Ollama closed later on: the error and Try again, and it is not opened again by itself", str([out["started"], out["gone"]]))
+    check(out["back"] == ["model", 2], "Try again starts it", str(out["back"]))
+    check(out["rewritten"] == [0, 0, 0] and out["note"], "a reading that changes nothing writes nothing", str(out["rewritten"]))
+    check(out["focus"] is True, "picking with the keyboard keeps the focus on the model")
+    check(out["escapeOther"] == "model" and out["escape"] is None, "Escape closes the setup",
+          str([out["escapeOther"], out["escape"]]))
 
 
 def check_e5_translator_tab_no_card() -> None:
@@ -1215,12 +1495,23 @@ def check_e9_setup_keeps_the_saved_model() -> None:
   await page.ctx.openAiSetup('home');
   out.google = page.run('STATE.aiSetup.model');
   page.ctx.closeAiSetup();
+  // the first time: Extra light, installed or not, even when the card takes a bigger one
+  const missing = TIERS.map((tier) => Object.assign({}, tier, { installed: false }));
+  page.api.on('model_tiers', () => tiersAnswer({ recommended: 'full', tiers: missing }));
+  page.api.on('list_models', () => ({ ok: true, count: 1, models: [MODELS[2]] }));
+  await page.ctx.openAiSetup('home');
+  out.fresh = page.run('STATE.aiSetup.model');
+  const row = (model) => page.el('ai-tiers').innerHTML.split('<button').find((b) => b.includes(`data-model="${model}"`)) || '';
+  out.marks = [row('el:1'), row('fu:1')].map((h) => [h.includes('aria-pressed="true"'), h.includes('recommended for your card')]);
+  page.ctx.closeAiSetup();
 """)
     if out is None:
         return
     check(out["ai"] == "mine:7b" and "Download mine:7b" in (out["note"] or ""),
           "AI saved with a model not downloaded: it comes selected, with its download", str(out))
-    check(out["google"] == "el:1", "Google saved: an old model not downloaded is not chosen; the recommended tier is", str(out))
+    check(out["google"] == "mine:7b", "Google in use: the model chosen before still comes selected", str(out))
+    check(out["fresh"] == "el:1" and out["marks"] == [[True, False], [False, True]],
+          "the first time: Extra light comes selected; the recommended one is only marked", str(out))
 
 
 def check_e10_opens_on_the_overview() -> None:
@@ -1410,6 +1701,8 @@ def check_e14_something_wrong() -> None:
   out.comboCalls = calls('set_translate_combos');
   out.comboBoxes = [page.el('help-combos').checked, page.el('fix-combos').checked];
 
+  await page.ctx.helpPick('clicks');
+  out.clicks = body();
   await page.ctx.helpPick('crash');
   out.crash = body();
   await page.ctx.helpToggle('mod', 'off');
@@ -1460,6 +1753,9 @@ def check_e14_something_wrong() -> None:
           "missing letters: the engine font switch, which saves and moves the Tools switch too", str(out))
     check(out["menu"] is True and out["comboCalls"] == [["mygame", False]] and out["comboBoxes"] == [False, False],
           "a broken menu: the drop-down switch shows the profile and turns off", str(out))
+    check('data-topic="clicks"' in (out["list"] or "") and "Alt+Tab" in (out["clicks"] or "")
+          and "helpToggle('mod', 'off')" in out["clicks"], "dead buttons: leave the game and come back, then the translation off",
+          str(out.get("clicks")))
     check("Close the game before you change these." in (out["crash"] or "")
           and out["toggles"] == [["mod", "off", "mygame"], ["ue4ss", "off", "mygame"], ["ue4ss", "on", "mygame"], ["mod", "on", "mygame"]],
           "crashes: translation off, then the mod loader, then everything back on", str(out["toggles"]))
@@ -2292,6 +2588,9 @@ def main() -> int:
     check_e20_no_hidden_tab_without_a_way()
     check_e21_offline_choice_moves_the_pair()
     check_e22_retranslate_with_ai_button()
+    check_e23_the_model_test_is_a_choice()
+    check_e24_ai_setup_reads_an_empty_list_again()
+    check_e25_ai_setup_never_holds_the_player()
     check_w1_rows_are_saved()
     check_w2_model_known_after_download()
     check_w3_other_game_progress()

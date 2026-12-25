@@ -94,6 +94,9 @@ class Api(
         self._unload_generation = 0
         self._unload_warned: set[str] = set()
         self._unload_failures: dict[tuple[str, str], int] = {}  # AP12: failed tries per pending unload
+        self._ai_test_lock = threading.Lock()  # one test of a model at a time (ai_setup_test)
+        self._ai_test_run = 0  # the newest one: an older one stops
+        self._ai_test_left = ""  # the id of the one the screen left (ai_setup_test_stop)
         self._logs = collections.deque(maxlen=1000)
         self._log_entries = collections.deque(maxlen=1000)  # Fase 8: the same lines, with code and params
         # Q7: the same lines in uetl-ui.log (the deque is gone when the window closes); one rotation

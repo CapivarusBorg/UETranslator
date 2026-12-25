@@ -8,6 +8,7 @@ const HELP_TOPICS = [
   { id: 'nothing', label: 'Nothing is translated' },
   { id: 'letters', label: 'Accented letters are missing (ç, õ, é)' },
   { id: 'menu', label: 'A menu or an option stopped working' },
+  { id: 'clicks', label: 'The buttons do not react to clicks' },
   { id: 'images', label: 'A screen looks broken after translating pictures',
     show: (h) => Number((h.images || {}).textures || 0) > 0 },
   { id: 'crash', label: 'The game crashes or does not open' },
@@ -119,8 +120,17 @@ function helpAnswerHtml(topic, h) {
       return helpSwitchHtml('help-combos', 'Translate drop-down list options',
         'Turn this off if a menu stops working after the translation (for example, a graphics option that does nothing). The options then stay in the original language. It changes even with the game open.',
         'setTranslateCombos');
+    case 'clicks': {
+      const modOn = !!ins.mod_enabled;
+      return `<ol class="help-steps">
+          <li><p>${esc(t('With the game open, go to another window and come back (Alt+Tab). If the buttons work after that, another window had taken the front while the game was opening. "Play translated", here or in the shortcut, avoids that.'))}</p></li>
+          <li><p>${esc(t('Still nothing? Close the game, turn the translation off and open the game again. If it works now, the translation is the cause.'))}</p>
+            ${helpButton(t('Turn the translation off'), "helpToggle('mod', 'off')", true, !modOn)}</li>
+        </ol>
+        <div class="help-actions">${helpButton(t('Turn everything back on'), 'helpAllOn()', false, modOn && !!ins.ue4ss)}</div>`;
+    }
     case 'images':
-      return `<p>${esc(t('A translated picture can break a screen (the mouse stops working, for example). Deleting the translated pictures brings back the original ones after the game restarts.'))}</p>
+      return `<p>${esc(t('A translated picture can hide or spoil something on a screen. Deleting the translated pictures brings back the original ones after the game restarts.'))}</p>
         <div class="help-actions">${helpButton(t('Delete translated images'), 'helpClearImages()', false)}</div>`;
     case 'crash': {
       const modOn = !!ins.mod_enabled;

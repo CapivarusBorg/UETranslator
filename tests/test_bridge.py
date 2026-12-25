@@ -2359,6 +2359,37 @@ class SingleInstanceTests(unittest.TestCase):
         self.assertTrue(args[0][-1].endswith("uetl-ui.py") or args[0] == [sys.executable])
         self.assertEqual(kwargs["env"].get("PYINSTALLER_RESET_ENVIRONMENT"), "1")
 
+    def test_open_ui_goes_on_when_its_window_is_up(self):
+        """The game opens next: a window that shows up after the one of the game takes the front from it."""
+        from types import SimpleNamespace
+
+        from uetl import single_instance
+
+        def waited(wait: float, shown_after: float = 1e9, alive_until: float = 1e9, can_tell: bool = True) -> float:
+            clock = [0.0]
+
+            def sleep(seconds: float) -> None:
+                clock[0] += seconds
+                if clock[0] > 60:
+                    raise AssertionError("it never goes on")
+
+            process = SimpleNamespace(poll=lambda: None if clock[0] < alive_until else 1)
+            with mock.patch.object(single_instance, "ui_running", return_value=False), \
+                    mock.patch.object(single_instance.subprocess, "Popen", return_value=process), \
+                    mock.patch.object(single_instance, "ui_window_shown",
+                                      lambda: clock[0] >= shown_after if can_tell else None), \
+                    mock.patch.object(single_instance, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep)):
+                self.assertTrue(single_instance.open_ui(log=lambda _m: None, wait=wait))
+            return clock[0]
+
+        self.assertAlmostEqual(waited(5, shown_after=1.0), 1.0, delta=0.1)  # its window is up
+        self.assertAlmostEqual(waited(5), 5.0, delta=0.1)  # it takes too long: the game does not wait for ever
+        self.assertAlmostEqual(waited(5, alive_until=0.5), 0.5, delta=0.1)  # it ended without a window
+        self.assertEqual(waited(0), 0.0)
+        self.assertEqual(waited(5, can_tell=False), 0.0)  # outside Windows
+        with mock.patch.object(single_instance, "_user32", lambda: None):
+            self.assertIsNone(single_instance.ui_window_shown())
+
     def test_open_ui_skips_when_already_open(self):
         from unittest.mock import patch
 
@@ -2400,39 +2431,57 @@ class SingleInstanceTests(unittest.TestCase):
             while single_instance.ui_running() and time.monotonic() < deadline:
                 time.sleep(0.05)
 
+    class _Windows:
+        """user32 with these windows, front to back, all with the title of the interface."""
+
+        def __init__(self, *windows: tuple[int, str]) -> None:
+            self.windows = windows
+            self.asked = ""
+            self.calls: list[tuple] = []
+
+        def FindWindowExW(self, parent, after, cls, title):  # noqa: N802
+            self.asked = title
+            ids = [hwnd for hwnd, _name in self.windows]
+            rest = ids[ids.index(after) + 1:] if after else ids
+            return rest[0] if rest else None
+
+        def GetClassNameW(self, hwnd, buffer, size):  # noqa: N802
+            buffer.value = dict(self.windows)[hwnd]
+            return len(buffer.value)
+
+        def IsIconic(self, hwnd):  # noqa: N802
+            return True
+
+        def IsWindowVisible(self, hwnd):  # noqa: N802
+            return True
+
+        def ShowWindow(self, hwnd, how):  # noqa: N802
+            self.calls.append(("show", hwnd, how))
+
+        def SetForegroundWindow(self, hwnd):  # noqa: N802
+            self.calls.append(("front", hwnd))
+            return True
+
     def test_the_existing_window_is_brought_to_the_front(self):
+        """Also behind the windows the taskbar of Windows 11 keeps with the same title (measured: 13 of them)."""
         from uetl import single_instance
 
-        calls: list[tuple] = []
-
-        class FakeUser32:
-            def FindWindowW(self, cls, title):  # noqa: N802
-                calls.append(("find", title))
-                return 77
-
-            def IsIconic(self, hwnd):  # noqa: N802
-                return True
-
-            def ShowWindow(self, hwnd, how):  # noqa: N802
-                calls.append(("show", hwnd, how))
-
-            def SetForegroundWindow(self, hwnd):  # noqa: N802
-                calls.append(("front", hwnd))
-                return True
-
-        with mock.patch.object(single_instance, "_user32", lambda: FakeUser32()):
+        of_taskbar = "Windows.Internal.Shell.TabProxyWindow"
+        windows = self._Windows((11, of_taskbar), (12, of_taskbar), (77, "WindowsForms10.Window.8.app.0.aec740_r12_ad1"))
+        with mock.patch.object(single_instance, "_user32", lambda: windows):
             self.assertTrue(single_instance.focus_existing_window())
-        self.assertEqual(calls, [("find", single_instance.WINDOW_TITLE), ("show", 77, 9), ("front", 77)])
+            self.assertTrue(single_instance.ui_window_shown())
+        self.assertEqual(windows.asked, single_instance.WINDOW_TITLE)
+        self.assertEqual(windows.calls, [("show", 77, 9), ("front", 77)])
 
     def test_no_window_to_focus_is_a_plain_false(self):
         from uetl import single_instance
 
-        class FakeUser32:
-            def FindWindowW(self, cls, title):  # noqa: N802
-                return 0
-
-        with mock.patch.object(single_instance, "_user32", lambda: FakeUser32()):
-            self.assertFalse(single_instance.focus_existing_window())
+        for windows in (self._Windows(), self._Windows((11, "Windows.Internal.Shell.TabProxyWindow"))):
+            with mock.patch.object(single_instance, "_user32", lambda: windows):
+                self.assertFalse(single_instance.focus_existing_window())
+                self.assertFalse(single_instance.ui_window_shown())
+            self.assertEqual(windows.calls, [])
 
     def test_the_window_title_is_the_one_the_app_creates(self):
         from uetl import single_instance
@@ -2987,13 +3036,17 @@ class Ue4ssInstallTests(unittest.TestCase):
         os.makedirs(os.path.join(self.game, "ue4ss", "Mods"))
         ini = os.path.join(self.game, "ue4ss", "UE4SS-settings.ini")
         with open(ini, "w", encoding="utf-8") as fh:
-            fh.write("[General]\nGuiConsoleEnabled = 1\n[EngineVersionOverride]\nMajorVersion =\nMinorVersion =\n")
+            fh.write("[General]\nX = 1\n[EngineVersionOverride]\nMajorVersion =\nMinorVersion =\n"
+                     "[Debug]\nConsoleEnabled = 1\nGuiConsoleEnabled = 1\nGuiConsoleVisible = 1\n")
         with mock.patch.object(self.installer, "engine_version_of", return_value=(1, 7)), \
                 mock.patch.object(self.installer, "log", lambda _m: None):
             self.installer.install_mod(self.exe, self.source)
             text = self.read("ue4ss", "UE4SS-settings.ini")
             self.assertNotIn("MajorVersion = 1", text)
-            self.assertIn("GuiConsoleEnabled = 0", text, "the first install turns the console off")
+            # in [Debug], where UE4SS reads them; its windows would take the front from the game
+            self.assertIn("[Debug]\nConsoleEnabled = 0\nGuiConsoleEnabled = 0\nGuiConsoleVisible = 0\n", text,
+                          "the first install turns the consoles off")
+            self.assertIn("[General]\nX = 1\n[", text, "and leaves the other sections alone")
             with open(ini, "w", encoding="utf-8") as fh:
                 fh.write(text.replace("GuiConsoleEnabled = 0", "GuiConsoleEnabled = 1"))
             self.installer.install_mod(self.exe, self.source, engine="4.27")
@@ -4119,6 +4172,36 @@ class OneBridgePerGameTests(unittest.TestCase):
             thread.join(timeout=10)
         self.assertEqual(code, 3, out.getvalue())
 
+    def test_the_bridge_command_watches_the_window_of_the_game_too(self):
+        from uetl import cli, game_window
+
+        exe = os.path.join(self.mod, "Moon-Win64-Shipping.exe")
+        cfg = {"games": {"moon": {"game_exe": exe}}, "current": "moon", "api": {}, "translation": {}}
+        for once in (False, True):
+            watched: list = []
+            started = threading.Event()
+
+            def keep(game_exe, stop, **_kw):
+                watched.append((game_exe, stop))
+                started.set()
+
+            def run(*_args, **_kw):
+                started.wait(0.2 if once else 10)
+                watched.append("the bridge ends")
+                return 0
+
+            args = SimpleNamespace(game=None, name=None, store=self.store_path, api_url=None, model=None,
+                                   mod_dir=self.mod, poll=0.05, batch=0, no_ai=True, fake_ai=False,
+                                   limit=0, once=once)
+            with mock.patch.object(game_window, "keep_clickable", keep), mock.patch.object(bridge, "run", run), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.cmd_bridge(args, cfg), 0)
+            if once:  # one pass over the files, with no game to look after
+                self.assertEqual(watched, ["the bridge ends"])
+            else:
+                self.assertEqual(watched[0][0], exe)
+                self.assertTrue(watched[0][1].is_set(), "it ends with the bridge")
+
 
 class BackgroundJobTests(unittest.TestCase):
     """B2 / I9 / B21: one thread with a stop signal of its own per run, and a state that is read in one place."""
@@ -4356,6 +4439,240 @@ class PlayFollowTests(unittest.TestCase):
         with mock.patch.object(cli, "list_processes", lambda: listing):
             self.assertEqual(cli.find_game_pids("MyGame-Win64-Shipping.exe"), [2])
             self.assertEqual(cli.find_game_pids(""), [])
+
+
+class KeepClickableTests(unittest.TestCase):
+    """uetl/game_window.py: a game that lost the front while it was loading keeps taking clicks."""
+
+    GAME = r"C:\Games\Moon\Moon\Binaries\Win64\Moon-Win64-Shipping.exe"
+
+    def keep(self, front, seconds, *, exe=GAME, programs=None, answer=lambda at: True, told=None):
+        """Run the keeper over a made-up timeline: ``front(at)`` is (window, process) at that second.
+
+        Returns what it told the game, [(second, window, active)], its log lines and when it ended.
+        """
+        from uetl import game_window
+
+        clock = [0.0]
+        sent: list[tuple[float, int, bool]] = []
+        logs: list = []
+
+        class Stop:
+            def wait(self, pause):
+                clock[0] += pause
+                return clock[0] > seconds
+
+        class Desktop:
+            def front(self):
+                return front(clock[0])
+
+            def program(self, pid):
+                return (programs or {50: KeepClickableTests.GAME}).get(pid, "")
+
+            def tell(self, hwnd, active):
+                sent.append((round(clock[0], 1), hwnd, active))
+                if told is not None:
+                    told(clock[0], active)
+                return answer(clock[0])
+
+        game_window.keep_clickable(exe, Stop(), log=logs.append, desktop=Desktop(), now=lambda: clock[0])
+        return sent, logs, clock[0]
+
+    def test_the_flag_the_loading_left_wrong_is_put_right(self):
+        # What the engine does: the "inactive" of the loss is put off and handled after the "active" of
+        # the return, so its flag ends up off with the window in front.
+        flag = {"active": True, "fixed_at": None}
+
+        def front(at):
+            if at < 1:
+                return 0, 0
+            if 2 <= at < 2.6:
+                return 0, 0  # a console took the front
+            if at >= 2.8 and flag["active"] and flag["fixed_at"] is None:
+                flag["active"] = False
+            return 7, 50
+
+        def told(at, active):
+            if active and not flag["active"]:
+                flag.update(active=True, fixed_at=at)
+
+        _sent, logs, _end = self.keep(front, 20, told=told)
+        self.assertTrue(flag["active"], "the game knows it is active again")
+        self.assertLess(flag["fixed_at"], 4.2, "about a second after it came back")
+        self.assertEqual([getattr(line, "code", "") for line in logs], ["log_play_window_back"], "said once")
+
+    def test_only_the_game_and_only_while_it_is_in_front(self):
+        other = {50: self.GAME, 60: r"C:\Games\Moonlight\Moonlight-Win64-Shipping.exe", 61: ""}
+        for pid in (60, 61):  # another Unreal game (its folder starts alike), and one Windows says nothing of
+            sent, logs, _end = self.keep(lambda at, pid=pid: (9, pid), 30, programs=other, exe=r"C:\Games\Moon\Moon.exe")
+            self.assertEqual((sent, logs), ([], []))
+        sent, _logs, _end = self.keep(lambda at: (7, 50) if at < 5 else (0, 0), 60)
+        self.assertTrue(sent and max(at for at, _hwnd, _active in sent) < 5.3, str(sent[-3:]))
+
+    def test_a_look_at_the_program_that_failed_is_tried_again(self):
+        class Slow(dict):
+            asked = 0
+
+            def get(self, pid, default=None):
+                Slow.asked += 1
+                return super().get(pid, default) if Slow.asked > 5 else default
+
+        sent, _logs, _end = self.keep(lambda at: (7, 50), 5, programs=Slow({50: self.GAME}))
+        self.assertTrue(sent, "a process Windows would not name at first is still recognized")
+        self.assertEqual(Slow.asked, 6, "and not asked about again after that")
+
+    def test_the_process_a_launcher_hands_over_to_is_the_game_too(self):
+        # the profile points to the small .exe of the game's folder: the window is of the one it starts
+        launcher = r"C:\Games\Moon\Moon.exe"
+        sent, _logs, _end = self.keep(lambda at: (7, 50), 3, exe=launcher)
+        self.assertTrue(sent)
+        # the first process gave way to another one: it opens too, with all the reminders
+        sent, logs, _end = self.keep(lambda at: (7, 50) if at < 30 else (8, 51), 130,
+                                     programs={50: self.GAME, 51: self.GAME})
+        self.assertGreaterEqual(sum(1 for _at, hwnd, _active in sent if hwnd == 8), 60)
+        self.assertEqual(logs, [])
+
+    def test_a_healthy_game_is_left_alone_after_it_opened(self):
+        # a repeated reminder is not free: a Shift pressed in that same frame can go unnoticed
+        sent, logs, _end = self.keep(lambda at: (7, 50), 3 * 3600)
+        self.assertTrue(all(active for _at, _hwnd, active in sent))
+        late = [at for at, _hwnd, _active in sent if at > 70]
+        self.assertLessEqual(len(late), 15, "rarer and rarer")
+        self.assertLess(max(late), 1200, "and then none")
+        self.assertEqual(logs, [])
+
+    def test_a_loading_of_minutes_is_covered(self):
+        # the engine handles the old "inactive" only when the loading ends, long after the first minute
+        for loading in (90, 150, 400):
+            flag = {"active": True, "fixed_at": None}
+
+            def front(at, loading=loading, flag=flag):
+                if at >= loading and flag["fixed_at"] is None:
+                    flag["active"] = False
+                return 7, 50
+
+            def told(at, active, loading=loading, flag=flag):
+                if active and at >= loading and flag["fixed_at"] is None:
+                    flag.update(active=True, fixed_at=at)
+
+            self.keep(front, 900, told=told)
+            self.assertIsNotNone(flag["fixed_at"], loading)
+            self.assertLess(flag["fixed_at"] - loading, loading / 2, "sooner the shorter the loading")
+
+    def test_a_return_to_the_front_later_on_is_covered_too(self):
+        for later in (200, 7200):  # with the reminders of the opening still coming, and long after the last one
+            sent, logs, _end = self.keep(lambda at, later=later: (0, 0) if later <= at < later + 1 else (7, 50), later + 6)
+            self.assertGreaterEqual(sum(1 for at, _hwnd, _active in sent if at > later + 1), 3)
+            self.assertEqual(logs, [], "the game was not opening: nothing to say")
+
+    def test_a_reminder_the_game_did_not_handle_does_not_count(self):
+        # ten minutes building shaders with no look at the messages, and then the game goes on
+        sent, _logs, _end = self.keep(lambda at: (7, 50), 700, answer=lambda at: at > 600)
+        self.assertGreaterEqual(sum(1 for at, _hwnd, _active in sent if 600 < at < 670), 55)
+
+    def test_a_window_that_left_the_front_meanwhile_is_told_so(self):
+        now = [0.0]
+        looks = []
+
+        def front(at):
+            now[0] = at
+            looks.append(at)
+            return (7, 50) if len(looks) == 1 else (0, 0)  # gone right after the first look
+
+        sent, _logs, _end = self.keep(front, 3)
+        self.assertEqual([active for _at, _hwnd, active in sent], [True, False])
+
+    def test_a_game_run_as_administrator_ends_the_watch(self):
+        sent, _logs, end = self.keep(lambda at: (7, 50), 60, answer=lambda at: None)
+        self.assertEqual(len(sent), 1)
+        self.assertLess(end, 1)
+
+    def test_with_no_game_there_is_nothing_to_watch(self):
+        sent, _logs, end = self.keep(lambda at: (7, 50), 60, exe="")
+        self.assertEqual((sent, end), ([], 0.0))
+
+    def test_outside_windows_there_is_nothing_to_watch(self):
+        from uetl import game_window
+
+        stop = threading.Event()  # never set: the watch has to end by itself
+        with mock.patch.object(game_window.os, "name", "posix"), \
+                mock.patch.object(game_window, "Desktop", side_effect=AssertionError("asked Windows")):
+            game_window.keep_clickable(self.GAME, stop)
+
+    def test_the_real_message_reaches_a_real_window(self):
+        if os.name != "nt":
+            self.skipTest("Windows messages")
+        import ctypes
+        from ctypes import wintypes
+
+        from uetl import game_window
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        proc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user32.DefWindowProcW.restype = ctypes.c_ssize_t
+        user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                                           ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
+                                           wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
+        user32.CreateWindowExW.restype = wintypes.HWND
+        user32.UnregisterClassW.argtypes = [wintypes.LPCWSTR, wintypes.HINSTANCE]
+        kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+        seen: list[tuple[int, int, int]] = []
+
+        def on_message(hwnd, message, wparam, lparam):
+            if message == 0x001C:  # WM_ACTIVATEAPP
+                seen.append((message, wparam, lparam))
+            return user32.DefWindowProcW(hwnd, message, wparam, lparam)
+
+        class WindowClass(ctypes.Structure):
+            _fields_ = [("style", wintypes.UINT), ("proc", proc_type), ("cls_extra", ctypes.c_int),
+                        ("wnd_extra", ctypes.c_int), ("instance", wintypes.HINSTANCE), ("icon", wintypes.HANDLE),
+                        ("cursor", wintypes.HANDLE), ("background", wintypes.HANDLE), ("menu", wintypes.LPCWSTR),
+                        ("name", wintypes.LPCWSTR)]
+
+        callback = proc_type(on_message)
+        made: list[int] = []
+        ready, quiet, quit_now = threading.Event(), threading.Event(), threading.Event()
+
+        def window_thread():
+            cls = WindowClass(proc=callback, instance=kernel32.GetModuleHandleW(None), name="uetl-test-window")
+            user32.RegisterClassW(ctypes.byref(cls))
+            made.append(user32.CreateWindowExW(0, "uetl-test-window", "uetl test", 0, 0, 0, 10, 10, None, None,
+                                               cls.instance, None) or 0)  # never shown
+            ready.set()
+            message = wintypes.MSG()
+            while not quit_now.is_set():
+                if not quiet.is_set():  # "quiet" is a game that does not look at its messages
+                    while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+                        user32.DispatchMessageW(ctypes.byref(message))
+                time.sleep(0.005)
+            user32.DestroyWindow(wintypes.HWND(made[0]))
+            user32.UnregisterClassW("uetl-test-window", cls.instance)
+
+        thread = threading.Thread(target=window_thread, daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(ready.wait(5) and made[0], "the test window")
+            desktop = game_window.Desktop()
+            self.assertIs(desktop.tell(made[0], True), True)
+            self.assertIs(desktop.tell(made[0], False), True)
+            self.assertEqual(seen, [(0x001C, 1, 0), (0x001C, 0, 0)])
+            quiet.set()
+            time.sleep(0.05)
+            started = time.monotonic()
+            self.assertIs(desktop.tell(made[0], True), False, "no answer in time")
+            self.assertLess(time.monotonic() - started, 3)
+        finally:
+            quit_now.set()
+            thread.join(5)
+        self.assertIs(desktop.tell(made[0], True), False, "a window that is gone")
+        # asked of Windows: with the Python of the Microsoft Store, sys only knows the alias
+        own = ctypes.create_unicode_buffer(32768)
+        kernel32.GetModuleFileNameW(None, own, len(own))
+        self.assertEqual(os.path.normcase(desktop.program(os.getpid())), os.path.normcase(os.path.realpath(own.value)))
+        hwnd, pid = desktop.front()
+        self.assertEqual(bool(hwnd), bool(pid))
 
 
 class PlayImagesTests(unittest.TestCase):

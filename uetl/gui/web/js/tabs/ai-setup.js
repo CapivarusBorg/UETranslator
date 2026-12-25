@@ -1,15 +1,18 @@
-// uetl — "AI on your PC", step by step: install Ollama, start it, pick a model, test it on this PC.
+// uetl — "AI on your PC", step by step: install Ollama, start it, pick a model.
 // A classic script: it shares the global scope with the others, in the order of index.html.
 //
 // Each step marks itself done when the app sees it is (a poll reads ollama_status every 2 s), and
 // nothing is saved until the last button (as in the retranslate wizard, W7): closing at any moment
-// changes nothing. The verdict on the PC comes from a measure (ai_setup_test: where the model ran
-// and how many seconds per line), not from a guess by the brand of the card.
+// changes nothing. Testing the picked model is a choice, never a condition: it takes a while, so the
+// last button works before it, during it and after it. Its verdict on the PC comes from a measure
+// (ai_setup_test: where the model ran and how many seconds per line), not from a guess by the brand
+// of the card.
 const AI_STEPS = ['install', 'start', 'model', 'test'];
 
 // The step to show: the first one not done. ``status`` is an ollama_status answer; ``state`` is
-// STATE.aiSetup, whose step is 'test' only after "Next" on the model step (with an installed model).
+// STATE.aiSetup, whose step is 'test' only after "Test this model" (with an installed model).
 function aiSetupStep(status, state) {
+  if (state && state.step === 'test' && state.testing) return 'test';  // it says by itself if Ollama is gone
   const st = status || {};
   if (!st.running && !st.installed) return 'install';
   if (!st.running) return 'start';
@@ -29,8 +32,8 @@ async function openAiSetup(from = '') {
   }
   closeMenus();
   STATE.aiSetup = {
-    step: '', model: '', pulling: null, test: null, warned: false, from,
-    status: null, tiers: [], models: [], vramMb: null, recommended: '', loaded: false,
+    step: '', model: '', pulling: null, test: null, testRun: 0, warned: false, from,
+    status: null, tiers: [], models: [], vramMb: null, recommended: '', chosen: false, emptyReads: 0,
     startTried: false, startAt: 0, startError: '', testing: false, busy: false, ownOpenSet: false,
   };
   openModal('ai-setup');
@@ -41,6 +44,7 @@ async function openAiSetup(from = '') {
 
 function closeAiSetup() {
   const s = STATE.aiSetup;
+  if (s) aiSetupLeaveTest(s);
   stopPoll('ai-setup');
   STATE.aiSetup = null;
   closeModal('ai-setup');
@@ -60,7 +64,15 @@ async function aiSetupTick() {
   if (s.pulling) await aiSetupPollPull(s);
   if (STATE.aiSetup !== s) return;
   const step = aiSetupStep(s.status, s);
+  // Ollama was started once and is gone (closed, updated, a start that failed elsewhere): say so, with
+  // "Try again". Starting it again by itself would bring back what the player just closed.
+  if (step === 'start' && s.startTried && !STATE.ollama.busy && !s.startError) s.startError = t('The server is not answering');
   if (step !== s.step) return aiSetupShow(step);
+  // Just after Ollama opens, its list can still come back empty (see startOllama): read it again.
+  if (step === 'model' && s.tiers.length && !s.models.length && !s.pulling && s.emptyReads < 5) {
+    s.emptyReads += 1;
+    return aiSetupLoadModels();
+  }
   renderAiSetup();
   return undefined;
 }
@@ -71,6 +83,7 @@ async function aiSetupShow(step) {
   const s = STATE.aiSetup;
   if (!s) return;
   s.step = step;
+  if (step !== 'test') aiSetupLeaveTest(s);
   renderAiSetup();
   if (step === 'start') aiSetupStart();
   else if (step === 'model') await aiSetupLoadModels();
@@ -121,33 +134,37 @@ async function aiSetupLoadModels() {
   s.models = (listing && listing.ok && listing.models) || [];
   s.vramMb = tiers && tiers.ok ? Number(tiers.vram_mb || 0) : null;
   s.recommended = (tiers && tiers.ok && tiers.recommended) || '';
-  if (!s.loaded) {
-    s.loaded = true;
-    s.model = aiSetupFirstChoice(s, (tiers && tiers.current_model) || '', (tiers && tiers.backend) || '');
+  if (!s.chosen) {  // from an empty list the choice is not final: the next reading may have the models
+    s.chosen = s.models.length > 0;
+    s.model = aiSetupFirstChoice(s, (tiers && tiers.current_model) || '');
   }
   // F12: a download that started before (here, in the Translator tab or in a wizard closed since)
   if (!s.pulling) {
     const pull = await API.call('ollama_pull_state');
-    if (STATE.aiSetup === s && pull && pull.ok && pull.running) s.pulling = { model: pull.model, completed: pull.completed || 0, total: pull.total || 0 };
+    if (STATE.aiSetup === s && pull && pull.ok && pull.running) {
+      s.pulling = { model: pull.model, completed: pull.completed || 0, total: pull.total || 0 };
+      if (!aiSetupIsInstalled(s, s.model)) {  // with nothing to use yet, it is the one to use when it arrives
+        s.model = pull.model;
+        s.chosen = true;
+      }
+    }
   }
   renderAiSetup();
 }
 
-// What comes selected: the model of the settings when it is installed (or when the AI is already the
-// translator: the Overview sends here a model that is not downloaded yet, and the setup offers it),
-// else the recommended tier (what fits while playing). Nothing when the card could not be read
-// (variant A of phase 0).
-function aiSetupFirstChoice(s, current, backend) {
+// What comes selected: the model already chosen (the one of the settings, downloaded or not); the first
+// time, the first tier (Extra light), not the recommended one, which is only marked. Nothing when the
+// card could not be read (variant A of phase 0).
+function aiSetupFirstChoice(s, current) {
   if (!s.vramMb) return '';
-  if (current && (aiSetupIsInstalled(s, current) || backend === 'ollama')) return current;
-  const tier = s.tiers.find((item) => item.id === s.recommended);
-  return tier ? tier.model : '';
+  return current || (s.tiers.length ? s.tiers[0].model : '');
 }
 
 function aiSetupPick(model) {
   const s = STATE.aiSetup;
-  if (!s || s.pulling) return;
+  if (!s || s.busy) return;
   s.model = model;
+  s.chosen = true;
   renderAiSetup();
 }
 
@@ -166,13 +183,14 @@ function aiSetupOwnModels(s) {
 
 async function aiSetupPull() {
   const s = STATE.aiSetup;
-  if (!s || s.pulling || !s.model) return;
+  if (!s || s.busy || s.pulling || !s.model) return;
   if (STATE.modelPull) {
     return toast(tpl('Downloading {model}… You can keep using the app.', { model: shortModelName(STATE.modelPull.model) }));
   }
   const r = await API.call('ollama_pull', s.model);
   if (STATE.aiSetup !== s) return undefined;
   if (!r || !r.ok) return toast(errText(r) || t('could not start the download'), true);
+  s.chosen = true;
   s.pulling = { model: s.model, completed: 0, total: 0 };
   renderAiSetup();
   return undefined;
@@ -197,23 +215,33 @@ async function aiSetupPollPull(s) {
 async function aiSetupRunTest() {
   const s = STATE.aiSetup;
   if (!s || s.testing) return;
+  const run = s.testRun;
+  s.testId = `${Date.now()}-${run}`;
   s.testing = true;
   s.test = null;
   renderAiSetup();
   let r;
   try {
-    r = await API.call('ai_setup_test', s.model, currentGame());
+    r = await API.call('ai_setup_test', s.model, currentGame(), s.testId);
   } catch (err) {
     r = { ok: false, error: String(err) };
   }
-  if (STATE.aiSetup !== s) return;
+  if (STATE.aiSetup !== s || s.testRun !== run) return;
   s.testing = false;
   s.test = r || { ok: false };
   renderAiSetup();
 }
 
+// The test is left without waiting for it (Back, the last button, the ✕): its answer is ignored, and
+// the app stops it at its next line, so it does not take the video card from the model picked instead.
+function aiSetupLeaveTest(s) {
+  if (s.testing) API.call('ai_setup_test_stop', s.testId);
+  s.testing = false;
+  s.testRun += 1;
+}
+
 function aiSetupTooSlow(test) {
-  return !!test && test.ok && (test.verdict === 'too_slow' || test.processor === 'cpu');
+  return !!test && (!test.ok || test.verdict === 'too_slow' || test.processor === 'cpu');
 }
 
 // "Keep" leaves the translator as it is; the label names it.
@@ -226,11 +254,12 @@ function aiSetupKeepLabel() {
 // The only place of the wizard that saves.
 async function aiSetupUse() {
   const s = STATE.aiSetup;
-  if (!s || s.busy || !s.test || !s.test.ok) return;
+  if (!s || s.busy || !s.model) return;
+  const model = s.model;
   s.busy = true;
   renderAiSetup();
   try {
-    const r = await API.call('set_settings', { backend: 'ollama', model: s.model });
+    const r = await API.call('set_settings', { backend: 'ollama', model });
     if (!r || !r.ok) return toast(errText(r) || t('could not save the model'), true);
     await loadSettings();
     // Opened from Add game, step 2 (the Simple choice of translator keeps that tab open): its
@@ -239,8 +268,8 @@ async function aiSetupUse() {
     if (STATE.add && STATE.addStep === 'review') renderAddLanguages();
     await refreshModels(true);
     await refreshHome();
-    closeAiSetup();
-    toast(tpl('The AI on your PC now translates your games ({model}).', { model: shortModelName(s.model) }));
+    if (STATE.aiSetup === s) closeAiSetup();  // not one opened again meanwhile
+    toast(tpl('The AI on your PC now translates your games ({model}).', { model: shortModelName(model) }));
   } finally {
     s.busy = false;
     if (STATE.aiSetup === s) renderAiSetup();
@@ -251,47 +280,73 @@ async function aiSetupUse() {
 // ------------------------------------------------------------------ buttons
 function aiSetupBack() {
   const s = STATE.aiSetup;
-  if (!s || s.step !== 'test' || s.testing || s.busy) return;
+  if (!s || s.step !== 'test' || s.busy) return;
   s.test = null;
   aiSetupShow('model');
 }
 
+// The picked model can be used: it is in Ollama. Its test is not asked for, and neither is the end of
+// the download of another one (the one being downloaded is not in the list yet).
+function aiSetupReady(s) {
+  return !!s.model && aiSetupIsInstalled(s, s.model);
+}
+
 function aiSetupNext() {
   const s = STATE.aiSetup;
-  if (!s || s.busy) return;
-  if (s.step === 'model') {
-    if (!s.model || !aiSetupIsInstalled(s, s.model) || s.pulling) return;
-    s.test = null;
-    aiSetupShow('test');
-    return;
-  }
-  if (s.step === 'test' && s.test && s.test.ok) {
-    if (aiSetupTooSlow(s.test)) closeAiSetup();
-    else aiSetupUse();
-  }
+  if (!s || s.busy || !aiSetupReady(s)) return undefined;
+  if (s.step === 'test' && aiSetupTooSlow(s.test)) return closeAiSetup();
+  return aiSetupUse();
 }
 
-// The secondary button of the test step: the other choice of the verdict.
+// The secondary button: the test, on the model step; after it, the other choice of the verdict.
 function aiSetupAlt() {
   const s = STATE.aiSetup;
-  if (!s || s.step !== 'test' || !s.test || !s.test.ok) return;
-  if (aiSetupTooSlow(s.test)) aiSetupUse();
-  else closeAiSetup();
+  if (!s || s.busy) return undefined;
+  if (s.step === 'model') {
+    if (!aiSetupReady(s)) return undefined;
+    s.test = null;
+    return aiSetupShow('test');
+  }
+  if (!s.test) return undefined;
+  return aiSetupTooSlow(s.test) ? aiSetupUse() : closeAiSetup();
 }
 
+document.addEventListener('keydown', (event) => {
+  const s = STATE.aiSetup;
+  if (event.key !== 'Escape' || !s || s.busy || askResolve || STATE.help || event.defaultPrevented) return;
+  event.preventDefault();
+  closeAiSetup();
+});
+
 // ------------------------------------------------------------------- drawing
+// The poll draws every 2 s. As in the Overview (W8), a block is written only when its HTML changed, so
+// the focus and a click in the middle of a reading are not lost. When it did change (another model was
+// picked), the focus goes back to the button of the same model.
+const aiSetupHtml = {};
+
+function aiSetupWrite(id, html) {
+  if (aiSetupHtml[id] === html) return;
+  aiSetupHtml[id] = html;
+  const box = $(id);
+  const held = document.activeElement;
+  const model = held && held.dataset && held.dataset.model && box.contains(held) ? held.dataset.model : '';
+  box.innerHTML = html;
+  const again = model && [...box.querySelectorAll('[data-model]')].find((button) => button.dataset.model === model);
+  if (again) again.focus();
+}
+
 // Everything from STATE.aiSetup, so a change of the window language draws it again (lang.js).
 function renderAiSetup() {
   const s = STATE.aiSetup;
   if (!s) return;
-  const at = AI_STEPS.indexOf(s.step);
+  const at = Math.min(AI_STEPS.indexOf(s.step), 2);  // the test belongs to the model step
   AI_STEPS.forEach((name) => $('ai-' + name).classList.toggle('hidden', name !== s.step));
   document.querySelectorAll('#ai-setup .ai-steps li').forEach((li) => {
     const index = AI_STEPS.indexOf(li.dataset.step);
     li.classList.toggle('done', at >= 0 && index < at);
     li.classList.toggle('current', index === at);
   });
-  $('ai-note').textContent = '';
+  if (s.step !== 'model') aiSetupWrite('ai-note', '');
   if (s.step === 'start') renderAiSetupStart(s);
   if (s.step === 'model') renderAiSetupModel(s);
   if (s.step === 'test') renderAiSetupTest(s);
@@ -312,7 +367,7 @@ function renderAiSetupModel(s) {
   $('ai-no-card-keep').textContent = aiSetupKeepLabel();
   $('ai-choices').classList.toggle('hidden', noCard && !s.warned);
   const recommended = noCard ? '' : s.recommended;
-  $('ai-tiers').innerHTML = s.tiers.map((tier) => {
+  aiSetupWrite('ai-tiers', s.tiers.map((tier) => {
     const status = tier.installed || aiSetupIsInstalled(s, tier.model)
       ? `<span class="badge ok">${esc(t('installed'))}</span>`
       : `<span class="badge">${esc(tpl('download {gb} GB', { gb: tier.download_gb }))}</span>`;
@@ -324,7 +379,7 @@ function renderAiSetupModel(s) {
       <span class="rt-tier-facts">${esc(tierFacts(tier))}${best}</span>
       ${status}
     </button>`;
-  }).join('');
+  }).join(''));
   const own = aiSetupOwnModels(s);
   const box = $('ai-own');
   box.classList.toggle('hidden', !own.length);
@@ -333,14 +388,15 @@ function renderAiSetupModel(s) {
     s.ownOpenSet = true;
   }
   $('ai-own-title').textContent = tpl('Already in your Ollama ({n})', { n: own.length });
-  $('ai-own-list').innerHTML = own.map((m) => {
+  aiSetupWrite('ai-own-list', own.map((m) => {
     const selected = modelKey(m.name) === modelKey(s.model);
     const facts = [`${m.size_gb} GB`, fitStateLabel(m.fit)].filter(Boolean).join(' · ');
     return `<button type="button" class="rt-tier${selected ? ' selected' : ''}" data-model="${esc(m.name)}" aria-pressed="${selected}" onclick="aiSetupPick(this.dataset.model)">
       <span class="rt-tier-name">${esc(shortModelName(m.name))}</span>
       <span class="rt-tier-facts">${esc(facts)}</span>
     </button>`;
-  }).join('');
+  }).join(''));
+  let note = '';
   const pull = s.pulling;
   $('ai-pull').classList.toggle('hidden', !pull);
   if (pull) {
@@ -349,14 +405,15 @@ function renderAiSetupModel(s) {
     $('ai-pull-msg').textContent = pull.total
       ? tpl('Downloading {model}: {done} of {total} ({pct}%)', { model: shortModelName(pull.model), done: formatMb(pull.completed), total: formatMb(pull.total), pct })
       : tpl('Downloading {model}… You can keep using the app.', { model: shortModelName(pull.model) });
-    $('ai-note').textContent = t('Downloading… you can keep this window open.');
+    note = esc(t('Downloading… you can keep this window open.'));
   } else if (s.model && !aiSetupIsInstalled(s, s.model) && !(noCard && !s.warned)) {
     const tier = s.tiers.find((item) => modelKey(item.model) === modelKey(s.model));
     const label = tier
       ? tpl('Download {name} ({gb} GB)', { name: t(TIER_NAMES[tier.id] || tier.name), gb: tier.download_gb })
       : tpl('Download {name}', { name: shortModelName(s.model) });
-    $('ai-note').innerHTML = `<button type="button" class="btn small primary" onclick="aiSetupPull()">${esc(label)}</button>`;
+    note = `<button type="button" class="btn small primary" onclick="aiSetupPull()">${esc(label)}</button>`;
   }
+  aiSetupWrite('ai-note', note);
 }
 
 function renderAiSetupTest(s) {
@@ -366,8 +423,8 @@ function renderAiSetupTest(s) {
   box.classList.toggle('hidden', !test);
   if (!test) return;
   if (!test.ok) {
-    box.innerHTML = `<div class="alert danger"><div class="alert-body">${esc(errText(test) || t('error'))}</div></div>
-      <div class="row"><button type="button" class="btn" onclick="aiSetupRunTest()">${esc(t('Test again'))}</button></div>`;
+    aiSetupWrite('ai-test-result', `<div class="alert danger"><div class="alert-body">${esc(errText(test) || t('error'))}</div></div>
+      <div class="row"><button type="button" class="btn" onclick="aiSetupRunTest()">${esc(t('Test again'))}</button></div>`);
     return;
   }
   const where = { gpu: t('Ran on the video card'), cpu: t('Ran on the processor'),
@@ -382,47 +439,41 @@ function renderAiSetupTest(s) {
   } else {
     verdict = `<div class="alert info"><div class="alert-body">${esc(t('Fast enough to translate while you play.'))}</div></div>`;
   }
-  box.innerHTML = `<dl class="kv rt-summary">
+  aiSetupWrite('ai-test-result', `<dl class="kv rt-summary">
       <dt>${esc(shortModelName(test.model))}</dt><dd>${esc(test.sample)} → ${esc(test.translation)}</dd>
     </dl>
     ${where ? `<p>${esc(where)}</p>` : ''}
     <p><strong>${esc(tpl('{s} s per line', { s: test.seconds }))}</strong> <span class="hint">${esc(tpl('{s} s to load the model', { s: test.load_seconds }))}</span></p>
     ${shared}
     ${verdict}
-    <div class="row"><button type="button" class="btn small" onclick="aiSetupRunTest()">${esc(t('Test again'))}</button></div>`;
+    <div class="row"><button type="button" class="btn small" onclick="aiSetupRunTest()">${esc(t('Test again'))}</button></div>`);
 }
 
 function renderAiSetupFoot(s) {
   const back = $('ai-back');
   const alt = $('ai-alt');
   const next = $('ai-next');
+  const ready = aiSetupReady(s);
+  const listHidden = s.vramMb === 0 && !s.warned;
   back.classList.toggle('hidden', s.step !== 'test');
-  back.disabled = s.testing || s.busy;
+  back.disabled = s.busy;
+  next.classList.toggle('hidden', !(s.step === 'model' && !listHidden) && s.step !== 'test');
+  next.disabled = s.busy || !ready;
+  next.textContent = t('Use the AI to translate');
   alt.classList.add('hidden');
-  next.classList.toggle('hidden', s.step !== 'model' && s.step !== 'test');
-  next.textContent = t('Next');
+  alt.disabled = s.busy;
   if (s.step === 'model') {
-    next.classList.toggle('hidden', s.vramMb === 0 && !s.warned);
-    next.disabled = s.busy || !!s.pulling || !s.model || !aiSetupIsInstalled(s, s.model);
+    alt.textContent = t('Test this model');
+    alt.classList.toggle('hidden', !ready || listHidden);
     return;
   }
-  if (s.step !== 'test') return;
-  const test = s.test;
-  if (!test || !test.ok) {
-    next.classList.add('hidden');
-    return;
-  }
-  next.disabled = s.busy || s.testing;
-  alt.disabled = s.busy || s.testing;
-  if (aiSetupTooSlow(test)) {
+  if (s.step !== 'test' || !s.test) return;  // while it measures, the main button already works
+  if (aiSetupTooSlow(s.test)) {
     next.textContent = aiSetupKeepLabel();
     alt.textContent = t('Use the AI anyway');
     alt.classList.remove('hidden');
-  } else {
-    next.textContent = t('Use the AI to translate');
-    if (test.verdict === 'slow') {
-      alt.textContent = aiSetupKeepLabel();
-      alt.classList.remove('hidden');
-    }
+  } else if (s.test.verdict === 'slow') {
+    alt.textContent = aiSetupKeepLabel();
+    alt.classList.remove('hidden');
   }
 }
