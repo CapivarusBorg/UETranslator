@@ -103,6 +103,18 @@ MESSAGES: dict[str, str] = {
     "bridge_close_game": "close the game to stop the translation started by the play shortcut",
     "translation_running": "a translation is already running",
     "translator_mod_missing": "the translator mod is not installed in this game",
+    # no WebView2 on this PC: the small window of gui/webview2.py
+    "webview2_missing": "WebView2 is missing on this PC",
+    "webview2_missing_why": "It is the free Microsoft component that draws the window of UETranslator. Microsoft's installer downloads about 300 MB, and UETranslator opens when it ends. You can also use UETranslator in your browser, with nothing to install.",
+    "webview2_install": "Install WebView2",
+    "webview2_browser": "Use in the browser",
+    "webview2_installing": "Installing WebView2",
+    "webview2_installing_wait": "Follow Microsoft's installer. UETranslator opens when it ends.",
+    "webview2_not_installed": "WebView2 was not installed. Check your internet connection and try again, or use UETranslator in your browser.",
+    "browser_mode": "UETranslator is open in your browser",
+    "browser_mode_how": "Keep this window open while you use the page: closing it closes UETranslator. If the page did not open, go to {url}",
+    "browser_mode_open": "Open the page again",
+    "browser_mode_quit": "Close UETranslator",
     # installation check (labels and details of the Diagnostics list)
     "check_game_exe": "Game executable exists",
     "check_ue4ss_injected": "UE4SS injected (dwmapi.dll)",

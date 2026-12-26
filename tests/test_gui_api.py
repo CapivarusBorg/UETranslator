@@ -165,7 +165,7 @@ def check_shutdown_after_window() -> None:
     """AP2: run() cleans up on the main thread right after webview.start(), once."""
     print("== AP2. closing the window shuts down Ollama ==")
     from uetl import single_instance  # noqa: PLC0415
-    from uetl.gui import app  # noqa: PLC0415
+    from uetl.gui import app, webview2  # noqa: PLC0415
 
     order: list[str] = []
     _api, _root, cfg_path, _exe = make_api("ap2")
@@ -193,6 +193,7 @@ def check_shutdown_after_window() -> None:
     dom.DOMEventHandler = lambda *a, **kw: None
     with patch.dict(sys.modules, {"webview": fake, "webview.dom": dom}), \
             patch.object(app, "Api", CountingApi), \
+            patch.object(webview2, "installed", lambda: True), \
             patch.object(single_instance, "claim_ui", lambda: True):
         code = app.run()
     check(code == 0 and order == ["start", "shutdown"], "start(), then _shutdown once", str(order))

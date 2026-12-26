@@ -7,4 +7,5 @@
 *.jpg binary
 *.ico binary
 *.exe binary
+*.whl binary
 *.ttf binary

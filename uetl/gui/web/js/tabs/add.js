@@ -24,7 +24,8 @@ function setupDrop() {
         // in the app the path comes from Python (the DOM drop event) right after
         expectDropPath();
       } else {
-        devPickHint();
+        // a browser never tells the path of a dropped file: let them choose it
+        await pickPath('file');
       }
       return;
     }
@@ -62,7 +63,7 @@ function expectDropPath() {
   }, 2000);
 }
 
-// --dev in a plain browser has no window, so there is no file dialog and no dropped path either.
+// --dev in a plain browser has no window, so there is no file dialog.
 function devPickHint() {
   toast(t('Choosing a file only works in the app window, not in the browser. Pick the game in the Open right now list, or start UETranslator without --dev.'), true);
 }

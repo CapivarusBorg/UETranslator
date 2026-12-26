@@ -25,7 +25,11 @@ from uetl import third_party  # noqa: E402
 NAME = 'UETranslator'  # the .exe and its dist\ folder: dist\UETranslator\UETranslator.exe
 CONTENTS = 'uetl-ui-files'  # the folder next to the .exe (build-exe.bat copies both)
 
-datas = [('uetl/gui/web', 'uetl/gui/web'), ('ue4ss/uetl_translator', 'ue4ss/uetl_translator')]
+datas = [
+    ('uetl/gui/web', 'uetl/gui/web'),
+    ('ue4ss/uetl_translator', 'ue4ss/uetl_translator'),
+    ('vendor/MicrosoftEdgeWebview2Setup.exe', 'vendor'),  # for a PC without WebView2 (uetl/gui/webview2.py)
+]
 binaries = []
 hiddenimports = ['clr']
 for package in ('webview', 'ctranslate2', 'sentencepiece', 'rapidocr', 'onnxruntime', 'cv2'):
@@ -40,8 +44,13 @@ excludes = [
     'torch', 'tensorflow', 'flax', 'jax',
     'sympy', 'mpmath',  # onnxruntime's model tools, not inference
     'onnxruntime.transformers', 'onnxruntime.quantization', 'onnxruntime.tools',
+    'google', 'flatbuffers', 'coloredlogs', 'humanfriendly', 'pyreadline3', 'readline',  # only those tools import them
+    'ctranslate2.converters',  # to make a model
     'matplotlib', 'IPython', 'pytest',
     'tkinter', '_tkinter',  # Python's Tk; the window is pywebview
+    'numpy.f2py', 'numpy.distutils', 'numpy.random',
+    'PIL.AvifImagePlugin', 'PIL._avif',  # uetl never reads AVIF
+    'setuptools', 'pkg_resources', '_distutils_hack', 'distutils', 'PyInstaller', 'pefile', 'pydoc_data',  # to build
 ]
 hiddenimports = [name for name in hiddenimports
                  if not any(name == ex or name.startswith(ex + '.') for ex in excludes)]
@@ -51,6 +60,10 @@ DROP = [
     r'opencv_videoio_ffmpeg[^/]*\.dll$',  # video I/O; the OCR only reads images (~31 MB)
     r'(^|/)rapidocr/models/[^/]+\.onnx$',  # rapidocr's default models; uetl downloads its own (~32 MB)
     r'(^|/)onnxruntime/(transformers|quantization|tools)/',  # model tooling sources (~2 MB)
+    r'(^|/)onnxruntime/capi/onnxruntime\.dll$',  # for C++ programs; the Python module has it inside (~16 MB)
+    r'(^|/)sentencepiece/package_data/',  # to train a model (~1 MB)
+    r'(^|/)numpy/random/', r'(^|/)pil/_avif[^/]*\.pyd$',  # their modules are in excludes (~10 MB)
+    r'(^|/)(ctranslate2|onnxruntime|sentencepiece|webview)/[^ ]*\.py$', r'\.pyi$',  # sources; the .exe has them compiled
 ]
 
 

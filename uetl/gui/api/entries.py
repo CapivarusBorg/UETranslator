@@ -15,11 +15,12 @@ from .core import api_method
 class EntriesMixin:
 
     def _native_dialog(self, kind: str, **options) -> dict:
-        """One native pywebview dialog (``open``, ``folder`` or ``save``); what pick_path and ask_save_path answer.
+        """One native dialog (``open``, ``folder`` or ``save``); what pick_path and ask_save_path answer.
 
         {"ok": True, "supported": True, "path": ...} when the player chose something,
         {"ok": True, "cancelled": True} when they closed the dialog, and
         {"ok": True, "supported": False, "path": ""} when there is no window (``--dev`` in a browser).
+        The window is pywebview's or, without WebView2, the small one of ``gui/webview2.py``.
         """
         window = getattr(self, "_window", None)
         if window is None:

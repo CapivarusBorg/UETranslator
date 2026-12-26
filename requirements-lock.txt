@@ -2,6 +2,8 @@
 # Python 3.10 64-bit. Made with:
 #   .venv\Scripts\python.exe -m uetl.third_party lock requirements-lock.txt
 # after the test suite (tests\run_all.py) and UETranslator.exe selftest passed.
+# The versions with +uetl are the small wheels of vendor\ (see vendor\README.md).
+--find-links vendor
 altgraph==0.17.5
 bottle==0.13.4
 certifi==2026.10.23
@@ -11,16 +13,16 @@ clr_loader==0.3.1
 colorama==0.4.6
 coloredlogs==15.0.1
 colorlog==6.12.0
-ctranslate2==4.9.0
+ctranslate2==4.9.0+uetl1
 flatbuffers==25.12.19
 humanfriendly==10.0
 idna==3.20
 lupa==2.8
 mpmath==1.3.0
-numpy==2.2.6
+numpy==2.2.6+uetl1
 omegaconf==2.4.0
 onnxruntime==1.23.2
-opencv-python-headless==5.0.0.93
+opencv-python-headless==5.0.0.93+uetl1
 packaging==26.3
 pefile==2024.8.26
 pillow==12.3.0

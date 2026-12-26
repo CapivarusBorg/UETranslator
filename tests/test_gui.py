@@ -4361,6 +4361,9 @@ def check_dialogs() -> None:
           "the dev-mode hint has nine translations", str(None if row is None else len(row)))
     check(f"t('{hint}')" in app_js and "the browser does not expose the path of a dropped file" not in app_js,
           "app.js shows the new hint instead of the wrong 'use Browse .exe' toast of the dev browser")
+    drop_js = _js_source(app_js, "setupDrop")
+    check("pickPath('file')" in drop_js and "devPickHint" not in drop_js,
+          "a file dropped on the page in a browser, which hides its path, opens the file dialog")
 
 
 def check_dev_server() -> None:

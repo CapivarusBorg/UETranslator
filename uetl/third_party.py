@@ -79,6 +79,8 @@ def lock_text(roots=RUNTIME + DEV) -> str:
         f"# Python {sys.version_info.major}.{sys.version_info.minor} 64-bit. Made with:",
         "#   .venv\\Scripts\\python.exe -m uetl.third_party lock requirements-lock.txt",
         "# after the test suite (tests\\run_all.py) and UETranslator.exe selftest passed.",
+        "# The versions with +uetl are the small wheels of vendor\\ (see vendor\\README.md).",
+        "--find-links vendor",
     ]
     lines += [f"{d.metadata['Name']}=={d.version}" for d in closure(roots)]
     return "\n".join(lines) + "\n"
@@ -109,6 +111,10 @@ def notices_text(roots=RUNTIME, exclude=()) -> str:
     if os.path.isfile(python_license):
         with open(python_license, encoding="utf-8", errors="replace") as fh:
             parts.append(fh.read().strip())
+    parts.append("")
+    parts.append("==== MicrosoftEdgeWebview2Setup.exe (Microsoft Edge WebView2 Runtime)")
+    parts.append("Copyright Microsoft Corporation, as Microsoft distributes it. It only runs when the PC has no WebView2 and")
+    parts.append("the player asks for it: https://developer.microsoft.com/microsoft-edge/webview2/")
     parts.append("")
     for dist in closure(roots, exclude):
         parts.append(f"==== {dist.metadata['Name']} {dist.version} ({_license_of(dist)})")

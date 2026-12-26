@@ -2431,6 +2431,23 @@ class SingleInstanceTests(unittest.TestCase):
             while single_instance.ui_running() and time.monotonic() < deadline:
                 time.sleep(0.05)
 
+    def test_a_released_claim_can_be_taken_by_the_next_interface(self):
+        """After WebView2 is installed the app starts again: the new process must not find the old one's claim."""
+        from uetl import single_instance
+
+        if os.name != "nt":
+            self.skipTest("named mutex is Windows-only")
+        if single_instance.ui_running():
+            self.skipTest("a real uetl interface is open on this machine")
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]);"
+            "from uetl import single_instance as s; s.release_ui();"  # without a claim it does nothing
+            "print(s.claim_ui(), s.ui_running()); s.release_ui(); print(s.ui_running(), s.claim_ui())"
+        )
+        answer = subprocess.run([sys.executable, "-c", code, ROOT], capture_output=True,
+                                text=True, encoding="utf-8", timeout=60).stdout.split()
+        self.assertEqual(answer, ["True", "True", "False", "True"])
+
     class _Windows:
         """user32 with these windows, front to back, all with the title of the interface."""
 

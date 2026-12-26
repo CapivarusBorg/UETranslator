@@ -1,4 +1,4 @@
-"""The pywebview window and the development server (to test in the browser)."""
+"""The pywebview window and the local server (the interface in the browser: ``--dev``, or no WebView2)."""
 from __future__ import annotations
 
 import hmac
@@ -171,6 +171,17 @@ def run(dev: bool = False, port: int = 8765, open_browser: bool = True) -> int:
             serve(api, port, open_browser=open_browser)
         finally:  # Ctrl+C in the console: the same cleanup as closing the window
             api._shutdown()
+        return 0
+    from . import webview2
+
+    if not webview2.installed():  # nothing to draw the window with: a small one offers to install it or the browser
+        try:
+            ready = webview2.run(api, make_server)
+        finally:
+            api._shutdown()
+        if ready:  # in a new process: pywebview sets WinForms up before the first window of a process
+            single_instance.release_ui()
+            single_instance.open_ui()
         return 0
     import webview
     from webview.dom import DOMEventHandler

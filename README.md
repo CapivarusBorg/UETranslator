@@ -74,8 +74,9 @@ reads goes to the translator you chose.
 
 ## Installing
 
-You need Windows 10 or 11 (64-bit) and a game made with Unreal Engine 4 or 5. Windows 10 may also need the
-[Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+You need Windows 10 or 11 (64-bit) and a game made with Unreal Engine 4 or 5. The window of UETranslator is drawn by
+Microsoft's [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), which nearly every PC already has. If
+yours does not, UETranslator tells you when it opens and offers to install it or to work in your browser.
 
 1. Download the latest version from the [Releases](../../releases) page and unzip it to a folder you can write
    to, such as Documents (not Program Files): UETranslator keeps its settings, translations and models next to
@@ -105,7 +106,8 @@ pip install -r requirements-images.txt   # optional: text inside images
 python uetl-ui.py
 ```
 
-`build-exe.bat` builds `release\UETranslator.exe` and its `uetl-ui-files` folder.
+`build-exe.bat` builds `release\UETranslator.exe` and its `uetl-ui-files` folder. It needs Python 3.10 (64-bit) and uses
+the small libraries of [`vendor`](vendor/README.md).
 
 ## Thanks
 

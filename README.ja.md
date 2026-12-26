@@ -59,7 +59,7 @@ Opus-MT と AI は自分の PC で動くので、文字が PC の外に出るこ
 
 ## インストール
 
-Windows 10 か 11（64 ビット）と、Unreal Engine 4 か 5 で作られたゲームが必要です。Windows 10 では [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) のインストールが必要な場合があります。
+Windows 10 か 11（64 ビット）と、Unreal Engine 4 か 5 で作られたゲームが必要です。UETranslator のウィンドウは Microsoft の [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) で表示され、ほとんどの PC には最初から入っています。入っていない場合は、UETranslator が起動時に知らせ、インストールするかブラウザーで使うかを選べます。
 
 1. [Releases](../../releases) ページから最新版をダウンロードし、書き込める場所（ドキュメントなど。Program Files は不可）に展開します。設定、翻訳、モデルは `UETranslator.exe` の隣に保存されます。`UETranslator.exe` は `uetl-ui-files` フォルダーと同じ場所に置いてください。
 2. `UETranslator.exe` を開き、**Add game** を押してゲームのフォルダーを選びます。
@@ -85,7 +85,7 @@ pip install -r requirements-images.txt   # 任意：画像の中の文字
 python uetl-ui.py
 ```
 
-`build-exe.bat` で `release\UETranslator.exe` と `uetl-ui-files` フォルダーが作られます。
+`build-exe.bat` で `release\UETranslator.exe` と `uetl-ui-files` フォルダーが作られます。Python 3.10（64 ビット）が必要で、[`vendor`](vendor/README.md) の小さなライブラリを使います。
 
 ## 謝辞
 

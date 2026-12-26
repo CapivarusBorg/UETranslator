@@ -59,7 +59,7 @@ Opus-MT 和 AI 在你的电脑上运行，文字不会离开你的电脑。图�
 
 ## 安装
 
-需要 Windows 10 或 11（64 位），以及用虚幻引擎 4 或 5 制作的游戏。Windows 10 可能还需要安装 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+需要 Windows 10 或 11（64 位），以及用虚幻引擎 4 或 5 制作的游戏。UETranslator 的窗口由微软的 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) 显示，几乎所有电脑都已经有它。如果你的电脑没有，UETranslator 打开时会告诉你，并让你选择安装它或在浏览器中使用。
 
 1. 从 [Releases](../../releases) 页面下载最新版本，解压到你有写入权限的文件夹（例如「文档」，不要放在 Program Files）。UETranslator 会把设置、译文和模型保存在 `UETranslator.exe` 旁边。`UETranslator.exe` 要和 `uetl-ui-files` 文件夹放在一起。
 2. 打开 `UETranslator.exe`，点击「添加游戏」，选择游戏文件夹。
@@ -85,7 +85,7 @@ pip install -r requirements-images.txt   # 可选：图片里的文字
 python uetl-ui.py
 ```
 
-`build-exe.bat` 会生成 `release\UETranslator.exe` 和它的 `uetl-ui-files` 文件夹。
+`build-exe.bat` 会生成 `release\UETranslator.exe` 和它的 `uetl-ui-files` 文件夹。它需要 Python 3.10（64 位），并使用 [`vendor`](vendor/README.md) 里的精简库。
 
 ## 致谢
 

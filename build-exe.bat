@@ -6,10 +6,11 @@ setlocal
 cd /d "%~dp0"
 
 rem Uses the project's local virtual environment, avoiding optional packages from the global Python.
+rem Python 3.10: the small libraries of vendor\ are made for it.
 set "BUILD_ENV=%~dp0.venv"
 set "BUILD_PYTHON=%BUILD_ENV%\Scripts\python.exe"
 if not exist "%BUILD_PYTHON%" (
-  python -m venv "%BUILD_ENV%" || goto :erro
+  py -3.10 -m venv "%BUILD_ENV%" || goto :erro
 )
 
 rem The exact versions uetl was tested with (requirements-lock.txt).

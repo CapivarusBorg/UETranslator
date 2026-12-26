@@ -84,6 +84,14 @@ def claim_ui() -> bool:
     return True
 
 
+def release_ui() -> None:
+    """Give the claim back, so the interface this process is about to start can have it."""
+    global _held
+    if _held:
+        _kernel32().CloseHandle(_held)
+        _held = None
+
+
 def _ui_window(user32) -> int:
     """The window of the interface, or 0. The title alone does not tell: the taskbar of Windows 11 keeps
     windows of its own (TabProxyWindow) with the title of others, even of some that are gone."""
